@@ -10,7 +10,7 @@ from .campos import TAG_AI, args_base, args_quadro, montar_quadros, quadro_do_ar
 from .manutencao import ignorada
 from .metadados import _faixas
 from .publicar import DIGIKAM_ID, _cor
-from .util import TAGS_PICK, Erro, exif_ler, imagens, pick
+from .util import TAGS_PICK, Erro, exif_ler, imagens, numeros, pick
 
 OK, PULADO, PENDENTE = "ok", "pulado", "pendente"
 NOME_COR = {"Red": "vermelha", "Orange": "laranja", "Yellow": "amarela", "Green": "verde", "Blue": "azul",
@@ -59,7 +59,8 @@ def avaliar(cfg, eq, pasta):
     hist = F.historico(pasta)
     rel = cfg.relativo(pasta)
     arqs = imagens(pasta)
-    quadros = montar_quadros(fi, len(arqs))
+    num = numeros(arqs)
+    quadros = montar_quadros(fi, max(num.values(), default=0))
     exif = exif_ler(arqs, *LER, numerico=True) if arqs else {}
     d = {a: exif.get(str(a), {}) for a in arqs}
     picks = {a: pick(d[a]) for a in arqs}
@@ -111,7 +112,7 @@ def avaliar(cfg, eq, pasta):
         etapas.append(Etapa("sheet", PULADO, "sem Exif Notes"))
 
     # skill roll-sheet: todo quadro com local (no roll.yaml ou GPS da própria câmera)
-    sem_local = [n for n, a in enumerate(arqs, 1)
+    sem_local = [n for a, n in num.items()
                  if quadros[n].get("lat") is None and not quadros[n].get("location") and not d[a].get("GPSLatitude")]
     etapas.append(Etapa("skill", PENDENTE if sem_local else OK,
                         f"{len(sem_local)} quadro(s) sem local {_faixas(sem_local)}" if sem_local
@@ -120,10 +121,10 @@ def avaliar(cfg, eq, pasta):
 
     # apply: o EXIF bate com o que o roll.yaml manda gravar?
     try:
-        diferentes = [a for n, a in enumerate(arqs, 1)
+        diferentes = [a for a, n in num.items()
                       if any(not _igual(v, d[a].get(t)) for t, v in _esperado(eq, rolo, n, quadros[n]).items())]
         if diferentes:
-            nums = [n for n, a in enumerate(arqs, 1) if a in diferentes]
+            nums = [n for a, n in num.items() if a in diferentes]
             e = Etapa("apply", PENDENTE, f"{len(diferentes)} arquivo(s) com EXIF diferente do roll.yaml {_faixas(nums)}")
         else:
             quando = f" (último apply: {hist['apply']['at']})" if hist.get("apply") else ""
@@ -139,7 +140,7 @@ def avaliar(cfg, eq, pasta):
     etapas.append(etapa_albuns(hist, eleg, rel))
 
     # ai: não recusadas sem descrição
-    validas = [(n, a) for n, a in enumerate(arqs, 1) if picks[a] != "rejected"]
+    validas = [(n, a) for a, n in num.items() if picks[a] != "rejected"]
     sem_desc = [n for n, a in validas
                 if not (d[a].get("Description") or d[a].get("ImageDescription") or quadros[n].get("description"))]
     etapas.append(Etapa("ai", PENDENTE if sem_desc else OK,

@@ -40,6 +40,18 @@ def imagens(pasta, incluir_versoes=False):
     return sorted(arqs, key=chave_natural)
 
 
+RE_QUADRO = re.compile(r"^.+_\d{8}_(?P<n>\d+)(?:_(?P<alt>[a-z0-9]+))?$", re.I)  # prefixo_AAAAMMDD_NN[_alt]
+
+
+def numeros(arquivos):
+    """{arquivo: número do arquivo} pelo nome (prefixo_AAAAMMDD_NN): uma alternativa (_29_a, _29_1) recebe o
+    número do quadro de origem. Se algum nome fugir do padrão, numera pela posição, como antes."""
+    ms = [RE_QUADRO.match(Path(a).stem) for a in arquivos]
+    if not all(ms):
+        return {a: n for n, a in enumerate(arquivos, 1)}
+    return {a: int(m["n"]) for a, m in zip(arquivos, ms)}
+
+
 def versao_mais_recente(original):
     """Export _edited do RapidRAW (o _edited_N mais alto), senão a maior versão _vN do digiKam, senão o original."""
     melhores = []

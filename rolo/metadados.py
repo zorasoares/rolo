@@ -2,7 +2,7 @@
 from . import ficha as F
 from .campos import args_base, args_quadro, montar_quadros, quadro_do_arquivo
 from .publicar import reindexar_photoprism
-from .util import Erro, escolher, exif_gravar, imagens, interativo, trava
+from .util import Erro, escolher, exif_gravar, imagens, interativo, numeros, trava
 
 
 def _pasta(cfg, caminho):
@@ -82,6 +82,7 @@ def resumo(fi):
 
 
 def _faixas(nums):
+    nums = sorted(set(nums))  # uma alternativa (_29_a) repete o número do quadro
     if not nums:
         return ""
     partes, ini, ant = [], nums[0], nums[0]
@@ -100,12 +101,13 @@ def aplicar(cfg, eq, args):
     fi = F.ler(pasta)
     rolo = fi["roll"]
     arquivos = imagens(pasta)
-    if len(arquivos) != rolo["count"]:
-        print(f"[aviso] a ficha diz {rolo['count']} quadros, a pasta tem {len(arquivos)} arquivos")
-    quadros = montar_quadros(fi, len(arquivos))
+    num = numeros(arquivos)
+    if len(set(num.values())) != rolo["count"]:
+        print(f"[aviso] a ficha diz {rolo['count']} quadros, a pasta tem {len(set(num.values()))}")
+    quadros = montar_quadros(fi, max(num.values(), default=0))
     base = args_base(eq, rolo)
-    lotes = [(a, base + args_quadro(eq, rolo, quadro_do_arquivo(rolo, n), quadros[n]))
-             for n, a in enumerate(arquivos, 1)]
+    lotes = [(a, base + args_quadro(eq, rolo, quadro_do_arquivo(rolo, num[a]), quadros[num[a]]))
+             for a in arquivos]
     if args.dry_run:
         for a, ar in lotes[: args.show]:
             print(f"\n{a.name}\n  " + "\n  ".join(ar))

@@ -6,7 +6,7 @@ import subprocess
 from . import ficha as F
 from .campos import TAG_AI, album_de, montar_quadros
 from .ia import CAMPOS_KW, _vocabulario
-from .util import (TAGS_PICK, pick, Erro, exif_gravar, exif_ler, imagens, ligado, para_jpg, precisa, rodar,
+from .util import (TAGS_PICK, pick, Erro, exif_gravar, exif_ler, imagens, ligado, numeros, para_jpg, precisa, rodar,
                    trava, versao_mais_recente)
 
 CORES = {"red": "Red", "orange": "Orange", "yellow": "Yellow", "green": "Green", "blue": "Blue",
@@ -135,8 +135,8 @@ def albums(cfg, eq, args):
     fi = F.ler(pasta)
     rolo = fi["roll"]
     arqs = imagens(pasta)
-    quadros = montar_quadros(fi, len(arqs))
-    numero = {a: n for n, a in enumerate(arqs, 1)}
+    numero = numeros(arqs)
+    quadros = montar_quadros(fi, max(numero.values(), default=0))
     modo = eq.conv.get("portfolio_pick")
     sel = para_portfolio(pasta, modo)
     if not sel:
@@ -171,7 +171,7 @@ def albums(cfg, eq, args):
             pasta_album.mkdir(parents=True)
             for a in list(fotos):
                 jpg = pasta_album / f"{a.stem}.jpg"
-                exportar(a, jpg, None, 95)
+                fonte = exportar(a, jpg, None, 95)
                 todos = _conferir(a, jpg)
                 problemas = [p for p in todos if TAG_AI not in p]
                 graves = [p for p in problemas if p.startswith("faltou")]
@@ -187,7 +187,7 @@ def albums(cfg, eq, args):
                     exif_gravar([(jpg, args_sem_ia(d, grupos, quadros[numero[a]]))])
                     problemas.append("IA não revisada: vai sem título, descrição e tags da IA")
                     sem_revisao += 1
-                print(f"  {a.name}" + (f"  ⚠ {'; '.join(problemas)}" if problemas else "  ✓ EXIF completo"))
+                print(f"  {a.name}" + (f" ← {fonte.name}" if fonte and fonte != a else "") + (f"  ⚠ {'; '.join(problemas)}" if problemas else "  ✓ EXIF completo"))
                 if bloquear:
                     jpg.unlink()
                     fotos.remove(a)

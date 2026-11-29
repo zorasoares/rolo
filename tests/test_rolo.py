@@ -350,6 +350,14 @@ class TestAlbuns(Base):
         self.assertNotIn("-XMP-dc:Subject-=personal", args[-1:])
         self.assertIn("-XMP-dc:Subject+=personal", args)
 
+    def test_numeros_pelo_nome(self):
+        from rolo.util import numeros
+        arqs = [Path(n) for n in ("x_20261114_01.tif", "x_20261114_29.tif", "x_20261114_29_1.jpg",
+                                  "x_20261114_29_a.jpg", "x_20261114_30.tif")]
+        self.assertEqual(list(numeros(arqs).values()), [1, 29, 29, 29, 30])
+        # nome fora do padrão: numera pela posição
+        self.assertEqual(list(numeros([Path("a.tif"), Path("b.tif")]).values()), [1, 2])
+
     def test_ligado(self):
         from rolo.util import ligado
         for v in ("", None, False, "false", "OFF", "No", "0", 0, " off "):
@@ -541,6 +549,21 @@ class TestEnvioAlbuns(Base):
         final = self.tmp / "_outbox" / "albuns" / "Analog - 2026 Halloween"
         self.assertEqual(sorted(p.name for p in final.iterdir()), ["r_01.jpg", "r_02.jpg"])
         self.assertEqual(F.historico(self.pasta)["albums"]["files"], ["r_01", "r_02", "r_03", "r_04"])
+
+    def test_alternativa_vai_para_o_album_do_quadro(self):
+        for a in self.arqs:
+            a.unlink()
+        nomes = ["r_20261114_01.tif", "r_20261114_02.tif", "r_20261114_02_a.jpg", "r_20261114_03.tif",
+                 "r_20261114_04.tif"]
+        self.selecao = [self.pasta / n for n in nomes]
+        for a in self.selecao:
+            a.touch()
+        self.rodar_albums()
+        final = self.tmp / "_outbox" / "albuns"
+        self.assertEqual(sorted(p.name for p in (final / "Analog - 2026 Halloween").iterdir()),
+                         ["r_20261114_01.jpg", "r_20261114_02.jpg", "r_20261114_02_a.jpg"])
+        self.assertEqual(sorted(p.name for p in (final / "Analog - 2026 Eleições").iterdir()),
+                         ["r_20261114_03.jpg", "r_20261114_04.jpg"])
 
     def test_segunda_execucao_envia_so_as_novas(self):
         self.selecao = self.arqs[:3]

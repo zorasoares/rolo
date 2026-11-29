@@ -120,6 +120,7 @@ Google Photos: a API só deixa o rclone enviar para álbuns criados por ele mesm
 - Só edição: nota, pick e etiqueta continuam no digiKam, no arquivo original. As do RapidRAW ficam no `.rrdata` e não chegam ao export de forma confiável.
 - Exportar: JPG, na própria pasta do rolo, com o nome do original + `_edited` (ex.: `..._02_edited.jpg`). O export copia os metadados do original.
 - `rolo print` e `rolo albums` usam `NOME_edited.jpg` quando existe; senão a maior `NOME_vN` do digiKam; senão o original.
+- Alternativa de um quadro (outro tratamento que também deve ser publicado): salve como `NOME_a.jpg` (ex.: `..._29_a.jpg`; `_b`, `_1`… também valem). Ela recebe os metadados do quadro 29 no `rolo apply`, vai para o mesmo álbum e tem pick e `_edited` próprios. O número do quadro sai sempre do nome do arquivo (`_AAAAMMDD_NN`), não da posição na pasta.
 - Coleções: adicione `~/fotos/2026` (e anos seguintes) como coleção de **rede**. O banco fica no disco local do PC.
 
 ## Testes
