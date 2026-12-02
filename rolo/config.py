@@ -18,7 +18,7 @@ CHAVES = {
     "ROLO_TAGS": ("{FOTOS_ROOT}/_workflow/tags.yaml", "vocabulário de tags que `rolo ai` pode usar"),
     "OLLAMA_HOST": ("http://localhost:11434", "servidor Ollama usado por `rolo ai`"),
     "ROLO_AI_MODEL": ("qwen2.5vl:7b", "modelo de visão do Ollama"),
-    "ROLO_RCLONE_PRINT": ("drive:Gráfica", "destino dos JPGs da gráfica"),
+    "ROLO_RCLONE_PRINT": ("drive:Gráfica", "destino dos JPGs da gráfica (uma subpasta por produto)"),
     "ROLO_GPHOTOS": ("gphotos:", "remoto rclone do Google Photos; cada álbum vai em album/<nome> (vazio = não enviar)"),
     "ROLO_RCLONE_BACKUP": ("drive:Fotos", "destino do backup completo (vazio = não enviar)"),
     "ROLO_IMMICH": ("on", "envia os álbuns ao Immich: on ou vazio (requer `immich login`)"),

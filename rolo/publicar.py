@@ -1,4 +1,5 @@
-"""rolo print (etiqueta de cor) / rolo albums (pick label): exporta JPGs do digiKam e envia."""
+"""rolo print (tags print/<produto>) / rolo albums (pick label): exporta JPGs do digiKam e envia."""
+import re
 import shlex
 import shutil
 import subprocess
@@ -29,19 +30,91 @@ def _cor(etiqueta):
     return CORES.get(etiqueta.lower(), etiqueta.capitalize())
 
 
-def selecionadas(pasta, etiqueta):
-    """Originais da pasta com a etiqueta de cor (xmp:Label ou digiKam:ColorLabel)."""
-    cor = _cor(etiqueta)
-    arquivos = imagens(pasta)
-    dados = exif_ler(arquivos, "XMP-xmp:Label", "XMP-digiKam:ColorLabel")
-    sel = []
-    for a in arquivos:
-        d = dados.get(str(a), {})
-        rotulo = str(d.get("Label", "")).capitalize()
-        dk = DIGIKAM_ID.get(str(d.get("ColorLabel", "")))
-        if cor in (rotulo, dk):
-            sel.append(a)
-    return sel
+# ------------------------------------------------------------------ rolo print
+
+# Lidas de cada foto para saber o que vai para a gráfica: etiqueta de cor (legado) e tags print/<produto>.
+LER_PRINT = ("XMP-xmp:Label", "XMP-digiKam:ColorLabel", "XMP-digiKam:TagsList", "XMP-lr:HierarchicalSubject")
+TOLERANCIA = 0.03  # diferença relativa de proporção aceita antes de avisar
+
+
+def proporcao(tamanho):
+    """Lado maior / lado menor de um papel: '10x15' → 1.5, 'A3' → 1.414…; None se não entender."""
+    t = str(tamanho).strip().lower().replace(",", ".")
+    if re.fullmatch(r"a\d{1,2}", t):
+        return 2 ** 0.5
+    m = re.fullmatch(r"(\d+(?:\.\d+)?)\s*x\s*(\d+(?:\.\d+)?)", t)
+    if m and float(m[1]) and float(m[2]):
+        a, b = float(m[1]), float(m[2])
+        return max(a, b) / min(a, b)
+    return None
+
+
+def produtos_print(eq):
+    """({produto: tamanho} de conventions.print_products, produto da etiqueta de cor legada ou None)."""
+    prods = eq.conv.get("print_products") or {}
+    legado = eq.conv.get("print_label_product")
+    if legado and legado not in prods:
+        raise Erro(f"conventions.print_label_product '{legado}' não está em print_products ({', '.join(prods)})")
+    for nome, tamanho in prods.items():
+        if proporcao(tamanho) is None:
+            raise Erro(f"print_products.{nome}: tamanho '{tamanho}' não reconhecido (use LxA em cm, ex. 10x15, ou A4, A3…)")
+    return prods, legado
+
+
+def _tags_print(d):
+    """Nomes depois de print/ nas tags do digiKam (TagsList usa /, HierarchicalSubject usa |)."""
+    nomes = set()
+    for campo, sep in (("TagsList", "/"), ("HierarchicalSubject", "|")):
+        v = d.get(campo) or []
+        for t in (v if isinstance(v, list) else [v]):
+            raiz, _, resto = str(t).strip().partition(sep)
+            if raiz.lower() == "print" and resto:
+                nomes.add(resto.replace("|", "/"))
+    return nomes
+
+
+def separar_print(dados, eq):
+    """dados: {arquivo: EXIF lido com LER_PRINT}, na ordem das fotos.
+    Devolve ({produto: [arquivos]}, {tag print/ fora de print_products: [arquivos]})."""
+    prods, legado = produtos_print(eq)
+    cor = _cor(eq.conv.get("print_label", "green")) if legado else None
+    por_prod, desconhecidas = {}, {}
+    for a, d in dados.items():
+        nomes = _tags_print(d)
+        if cor and cor in (str(d.get("Label", "")).capitalize(), DIGIKAM_ID.get(str(d.get("ColorLabel", "")))):
+            nomes.add(legado)
+        for n in sorted(nomes):
+            (por_prod if n in prods else desconhecidas).setdefault(n, []).append(a)
+    return {p: por_prod[p] for p in prods if p in por_prod}, desconhecidas
+
+
+def ja_impressas(cfg, pasta, hist, produto, legado):
+    """Nomes (sem extensão) das fotos da pasta já enviadas à gráfica neste produto. O histórico antigo,
+    de antes dos produtos (`files`, ou só os JPGs em _outbox/print/<rolo>/), conta para o produto legado."""
+    h = hist.get("print") or {}
+    feitas = set((h.get("products") or {}).get(produto) or [])
+    if produto == legado:
+        feitas |= set(h.get("files") or [])
+        antiga = cfg.outbox / "print" / pasta.name
+        if not h and antiga.is_dir():
+            feitas |= {p.stem for p in antiga.iterdir()}
+    return feitas
+
+
+def _proporcoes(jpgs):
+    """{jpg: lado maior / lado menor}."""
+    dados = exif_ler(jpgs, "ImageWidth", "ImageHeight", numerico=True)
+    saida = {}
+    for j in jpgs:
+        d = dados.get(str(j), {})
+        w, h = d.get("ImageWidth"), d.get("ImageHeight")
+        if w and h:
+            saida[j] = max(w, h) / min(w, h)
+    return saida
+
+
+def _fmt_prop(r):
+    return "1:" + f"{r:.2f}".replace(".", ",")
 
 
 def para_portfolio(pasta, modo):
@@ -75,22 +148,75 @@ def _enviar_rclone(local, remoto):
 
 
 def grafica(cfg, eq, args):
-    pasta = cfg.resolver(args.folder)
+    """Exporta, por produto (tag print/<produto> no digiKam), as fotos ainda não enviadas e envia à gráfica.
+    Sem PASTA, junta as pendentes de todos os rolos."""
     precisa("exiftool")
-    sel = selecionadas(pasta, eq.conv.get("print_label", "green"))
-    if not sel:
-        raise Erro(f"Nenhuma foto com etiqueta {eq.conv.get('print_label', 'green')} em {cfg.relativo(pasta)}")
-    saida = cfg.outbox / "print" / pasta.name
-    saida.mkdir(parents=True, exist_ok=True)
-    print(f"Gráfica: {len(sel)} foto(s) → {cfg.relativo(saida)}")
-    for i, a in enumerate(sel, 1):
-        fonte = exportar(a, saida / f"{a.stem}.jpg", None, 98)
-        print(f"  [{i}/{len(sel)}] {fonte.name}")
-    if args.no_upload or not cfg["ROLO_RCLONE_PRINT"]:
-        print("Envio pulado.")
+    prods, legado = produtos_print(eq)
+    if not prods:
+        raise Erro("Nenhum produto em conventions.print_products do equipment.yaml")
+    if args.folder:
+        pastas = [cfg.resolver(args.folder)]
     else:
-        _enviar_rclone(saida, f"{cfg['ROLO_RCLONE_PRINT'].rstrip('/')}/{pasta.name}")
-        F.registrar(pasta, "print", sel)
+        from .status import _pastas_de_rolo
+        pastas = _pastas_de_rolo(cfg)
+
+    pedido = {p: [] for p in prods}  # produto → [(pasta, [arquivos])]
+    marcadas = 0
+    for pasta in pastas:
+        arqs = imagens(pasta)
+        dados = exif_ler(arqs, *LER_PRINT)
+        por_prod, desconhecidas = separar_print({a: dados.get(str(a), {}) for a in arqs}, eq)
+        for tag, fotos in desconhecidas.items():
+            print(f"[aviso] {cfg.relativo(pasta)}: {len(fotos)} foto(s) com a tag print/{tag}, "
+                  f"que não está em print_products (ficam de fora)")
+        hist = F.historico(pasta)
+        for prod, fotos in por_prod.items():
+            marcadas += len(fotos)
+            if not args.again:
+                feitas = ja_impressas(cfg, pasta, hist, prod, legado)
+                fotos = [a for a in fotos if a.stem not in feitas]
+            if fotos:
+                pedido[prod].append((pasta, fotos))
+
+    total = sum(len(f) for grupos in pedido.values() for _, f in grupos)
+    if not total:
+        if not marcadas:
+            onde = cfg.relativo(pastas[0]) if args.folder else "nenhum rolo"
+            raise Erro(f"Nenhuma foto com tag print/<produto> em {onde} (produtos: {', '.join(prods)})")
+        print(f"Gráfica: nada novo para enviar ({marcadas} foto(s) já enviada(s); --again reenvia).")
+        return
+
+    remoto = cfg["ROLO_RCLONE_PRINT"]
+    enviar = not args.no_upload and remoto
+    print(f"Gráfica: {total} foto(s) → {cfg.relativo(cfg.outbox / 'print')}")
+    for prod, grupos in pedido.items():
+        if not grupos:
+            continue
+        n = sum(len(f) for _, f in grupos)
+        print(f"\n{prod} ({n})")
+        alvo, fora = proporcao(prods[prod]), []
+        i = 0
+        for pasta, fotos in grupos:
+            saida = cfg.outbox / "print" / prod / pasta.name
+            saida.mkdir(parents=True, exist_ok=True)
+            jpgs = []
+            for a in fotos:
+                i += 1
+                fonte = exportar(a, saida / f"{a.stem}.jpg", None, 98)
+                jpgs.append(saida / f"{a.stem}.jpg")
+                print(f"  [{i}/{n}] {pasta.name}/{fonte.name}")
+            fora += [j.name for j, r in _proporcoes(jpgs).items() if abs(r / alvo - 1) > TOLERANCIA]
+            if enviar:
+                _enviar_rclone(saida, f"{remoto.rstrip('/')}/{prod}/{pasta.name}")
+                with trava(pasta):
+                    F.registrar(pasta, "print", unir=True, produtos={prod: fotos})
+        if fora:
+            print(f"  [aviso] {len(fora)} foto(s) sem a proporção de {prods[prod]} ({_fmt_prop(alvo)}): "
+                  f"peça \"sem corte\" à gráfica para não cortar a imagem")
+            for nome in fora:
+                print(f"    - {nome}")
+    if not enviar:
+        print("\nEnvio pulado (nada registrado como enviado).")
     print("Pronto.")
 
 
@@ -128,6 +254,21 @@ def _remoto_gphotos(base, album):
     return f"{base}album/{album}"
 
 
+def _chave_album(nome):
+    return " ".join(nome.split()).casefold()
+
+
+def _grafia_existente(cfg):
+    """Nome de cada álbum já exportado em _outbox/albuns/, pela chave sem maiúsculas: a pasta guarda a grafia
+    com que o álbum foi criado no Immich e no Google Photos."""
+    base = cfg.outbox / "albuns"
+    nomes = sorted(p.name for p in base.iterdir() if p.is_dir() and not p.name.startswith("_")) if base.is_dir() else []
+    grafia = {}
+    for nome in nomes:
+        grafia.setdefault(_chave_album(nome), nome)
+    return grafia
+
+
 def albums(cfg, eq, args):
     """Exporta as fotos ainda não enviadas, uma pasta por álbum, e envia uma única vez ao Immich e ao Google Photos."""
     pasta = cfg.resolver(args.folder)
@@ -147,9 +288,15 @@ def albums(cfg, eq, args):
     if not novas:
         print(f"Álbuns: nada novo para enviar ({len(sel)} foto(s) já enviada(s)).")
         return
+    # Mesmo álbum com outra grafia ("Som do bom" × "Som do Bom") usa a que já existe, para não criar outro.
+    grafia = _grafia_existente(cfg)
     por_album = {}
     for a in novas:
-        por_album.setdefault(album_de(eq, rolo, numero[a], quadros[numero[a]]), []).append(a)
+        calculado = album_de(eq, rolo, numero[a], quadros[numero[a]])
+        nome = grafia.setdefault(_chave_album(calculado), calculado)
+        if nome != calculado and nome not in por_album:
+            print(f"Álbum {calculado!r} → {nome!r} (já existe com essa grafia)")
+        por_album.setdefault(nome, []).append(a)
 
     compartilhar = ligado(rolo.get("share", True))
     immich = compartilhar and ligado(cfg["ROLO_IMMICH"])

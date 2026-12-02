@@ -587,10 +587,138 @@ class TestEnvioAlbuns(Base):
         self.assertEqual(self.comandos, [])
         self.assertTrue((self.tmp / "_outbox" / "albuns" / "Analog - 2026 paulista" / "r_01.jpg").exists())
 
+    def test_album_com_outra_grafia_usa_a_existente(self):
+        (self.tmp / "_outbox" / "albuns" / "Analog - 2026  halloween").mkdir(parents=True)
+        F.gravar(self.pasta, {"roll": self.rolo, "ranges": [{"frames": "1", "album": "2026 Halloween"},
+                                                            {"frames": "2-4", "album": "2026 HALLOWEEN"}]})
+        self.rodar_albums()
+        self.assertEqual([c[3] for c in self.comandos if c[0] == "immich"], ["Analog - 2026  halloween"])
+        final = self.tmp / "_outbox" / "albuns" / "Analog - 2026  halloween"
+        self.assertEqual(len(list(final.iterdir())), 4)
+        self.assertFalse((self.tmp / "_outbox" / "albuns" / "Analog - 2026 Halloween").exists())
+
     def test_dry_run_nao_envia_nem_registra(self):
         self.rodar_albums(dry_run=True)
         self.assertEqual(self.comandos, [])
         self.assertNotIn("albums", F.historico(self.pasta))
+
+
+class TestPrint(Base):
+    """rolo print: produtos pelas tags print/<produto>, etiqueta verde legada, envio uma vez por produto."""
+
+    class Cfg(TestEnvioAlbuns.Cfg):
+        def __init__(self, tmp, **valores):
+            super().__init__(tmp, **{"ROLO_RCLONE_PRINT": "drive:Gráfica", **valores})
+
+    def setUp(self):
+        super().setUp()
+        from unittest import mock
+        from rolo import publicar
+        self.pasta = self.tmp / "20261115-OM1n-kodakgold200-teste"
+        self.pasta.mkdir()
+        self.arqs = [self.pasta / f"r_{n:02}.tif" for n in range(1, 5)]
+        for a in self.arqs:
+            a.touch()
+        self.exif = {
+            "r_01.tif": {"TagsList": ["print/fosco-10x15", "projeto/rua"]},
+            "r_02.tif": {"TagsList": ["print/fosco-10x15", "print/a3-sulfite"]},
+            "r_03.tif": {"ColorLabel": 4},  # verde (legado) → brilho-10x15
+            "r_04.tif": {"HierarchicalSubject": "print|poster"},
+        }
+        self.props = {}  # nome do jpg → proporção; padrão 1.5
+        self.comandos = []
+        for alvo, efeito in (
+                ("exif_ler", lambda arqs, *tags, **kw: {str(a): self.exif.get(Path(a).name, {}) for a in arqs}),
+                ("exportar", lambda a, destino, lado, q: (destino.touch(), a)[1]),
+                ("_proporcoes", lambda jpgs: {j: self.props.get(j.name, 1.5) for j in jpgs}),
+                ("precisa", lambda *p: None),
+                ("rodar", lambda cmd, **kw: self.comandos.append(cmd))):
+            m = mock.patch.object(publicar, alvo, side_effect=efeito)
+            m.start()
+            self.addCleanup(m.stop)
+
+    def rodar_print(self, cfg=None, folder=True, no_upload=False, again=False):
+        from types import SimpleNamespace
+        from rolo.publicar import grafica
+        self.comandos.clear()
+        grafica(cfg or self.Cfg(self.tmp), self.eq,
+                SimpleNamespace(folder=self.pasta if folder else None, no_upload=no_upload, again=again))
+
+    def remotos(self):
+        return sorted(c[3] for c in self.comandos if c[:2] == ["rclone", "copy"])
+
+    def test_proporcao(self):
+        from rolo.publicar import proporcao
+        self.assertEqual(proporcao("10x15"), 1.5)
+        self.assertEqual(proporcao("15 x 10"), 1.5)
+        self.assertAlmostEqual(proporcao("A3"), 2 ** 0.5)
+        self.assertIsNone(proporcao("grande"))
+
+    def test_separar_por_produto(self):
+        from rolo.publicar import separar_print
+        dados = {a: self.exif[a.name] for a in self.arqs}
+        por_prod, desconhecidas = separar_print(dados, self.eq)
+        nomes = {p: [a.name for a in v] for p, v in por_prod.items()}
+        self.assertEqual(nomes, {"fosco-10x15": ["r_01.tif", "r_02.tif"], "brilho-10x15": ["r_03.tif"],
+                                 "a3-sulfite": ["r_02.tif"]})
+        self.assertEqual(list(desconhecidas), ["poster"])
+
+    def test_envia_uma_pasta_por_produto_e_registra(self):
+        self.rodar_print()
+        rolo = self.pasta.name
+        self.assertEqual(self.remotos(), [f"drive:Gráfica/a3-sulfite/{rolo}", f"drive:Gráfica/brilho-10x15/{rolo}",
+                                          f"drive:Gráfica/fosco-10x15/{rolo}"])
+        self.assertTrue((self.tmp / "_outbox" / "print" / "a3-sulfite" / rolo / "r_02.jpg").exists())
+        h = F.historico(self.pasta)["print"]
+        self.assertEqual(h["products"], {"a3-sulfite": ["r_02"], "brilho-10x15": ["r_03"],
+                                         "fosco-10x15": ["r_01", "r_02"]})
+
+    def test_segunda_execucao_so_as_novas_e_again_reenvia(self):
+        self.rodar_print()
+        self.exif["r_04.tif"] = {"TagsList": ["print/fosco-10x15"]}
+        self.rodar_print()
+        self.assertEqual(self.remotos(), [f"drive:Gráfica/fosco-10x15/{self.pasta.name}"])
+        self.assertEqual(F.historico(self.pasta)["print"]["products"]["fosco-10x15"], ["r_01", "r_02", "r_04"])
+        self.rodar_print()
+        self.assertEqual(self.remotos(), [])
+        self.rodar_print(again=True)
+        self.assertEqual(len(self.remotos()), 3)
+
+    def test_historico_antigo_conta_como_brilho(self):
+        F.registrar(self.pasta, "print", [self.arqs[2]])  # r_03 enviada pela versão com etiqueta verde
+        self.rodar_print()
+        self.assertNotIn(f"drive:Gráfica/brilho-10x15/{self.pasta.name}", self.remotos())
+        h = F.historico(self.pasta)["print"]
+        self.assertEqual(h["files"], ["r_03"])  # preservado
+
+    def test_no_upload_nao_registra(self):
+        self.rodar_print(no_upload=True)
+        self.assertEqual(self.remotos(), [])
+        self.assertNotIn("print", F.historico(self.pasta))
+
+    def test_avisa_proporcao_diferente(self):
+        from contextlib import redirect_stdout
+        from io import StringIO
+        self.props = {"r_02.jpg": 1.5}  # 3:2 num A3
+        out = StringIO()
+        with redirect_stdout(out):
+            self.rodar_print()
+        texto = out.getvalue()
+        self.assertIn("1 foto(s) sem a proporção de A3 (1:1,41)", texto)
+        self.assertNotIn("sem a proporção de 10x15", texto)
+
+    def test_sem_pasta_junta_todos_os_rolos(self):
+        from unittest import mock
+        with mock.patch("rolo.status._pastas_de_rolo", return_value=[self.pasta]):
+            self.rodar_print(folder=False)
+        self.assertEqual(len(self.remotos()), 3)
+
+    def test_produto_legado_fora_da_lista_e_erro(self):
+        from rolo.publicar import produtos_print
+        from rolo.util import Erro
+        self.eq.conv["print_label_product"] = "inexistente"
+        with self.assertRaises(Erro):
+            produtos_print(self.eq)
 
 
 class TestAdotar(Base):

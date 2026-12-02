@@ -10,8 +10,8 @@ AJUDA = """\
 Fluxo de um rolo:
   rolo import [PASTA]         menu: câmera/filme/lente da base → pasta, nomes, DNG, EXIF base
                               (PASTA fora de _inbox/ é copiada; dentro, movida)
-  (digiKam)                   classificar: nota, pick (recusadas ficam de fora), etiqueta verde (gráfica)
-  rolo print FOLDER           exporta as verdes e envia para o Drive da gráfica
+  (digiKam)                   classificar: nota, pick (recusadas ficam de fora), tags print/<produto> (gráfica)
+  rolo print [FOLDER]         fotos com tag print/<produto> → Drive da gráfica, uma pasta por produto
   rolo sheet FOLDER --exifnotes X.json
                               monta o roll.yaml com o Exif Notes; complete com a skill roll-sheet
   rolo apply FOLDER           grava o roll.yaml nos arquivos (e reindexa o PhotoPrism)
@@ -83,9 +83,11 @@ def montar_parser():
                         "(as com prefixo de grupo do tags.yaml; tags simples só saem em fotos da versão antiga)")
     s.add_argument("--limit", type=int, help="processa no máximo N fotos (teste)")
 
-    s = sub.add_parser("print", help="exporta as fotos com a etiqueta da gráfica e envia")
-    s.add_argument("folder")
-    s.add_argument("--no-upload", action="store_true", help="só exporta para _outbox/")
+    s = sub.add_parser("print", help="exporta as fotos com tag print/<produto> ainda não enviadas, uma pasta por "
+                                     "produto, e envia à gráfica (sem FOLDER: todos os rolos)")
+    s.add_argument("folder", nargs="?")
+    s.add_argument("--no-upload", action="store_true", help="só exporta para _outbox/, sem enviar nem registrar")
+    s.add_argument("--again", action="store_true", help="inclui as já enviadas (reimpressão)")
 
     s = sub.add_parser("albums", aliases=["portfolio"],
                        help="exporta as fotos não recusadas ainda não enviadas, um álbum por sessão, e envia uma vez "
