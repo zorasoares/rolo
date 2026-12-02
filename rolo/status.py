@@ -7,17 +7,16 @@ from pathlib import Path
 
 from . import ficha as F
 from .campos import TAG_AI, args_base, args_quadro, montar_quadros, quadro_do_arquivo
+from .manutencao import ignorada
 from .metadados import _faixas
-from .publicar import DIGIKAM_ID, _cor
-from .util import TAGS_PICK, Erro, exif_ler, imagens, pick
+from .publicar import LER_PRINT, ja_impressas, produtos_print, separar_print
+from .util import TAGS_PICK, Erro, exif_ler, imagens, numeros, pick
 
 OK, PULADO, PENDENTE = "ok", "pulado", "pendente"
-NOME_COR = {"Red": "vermelha", "Orange": "laranja", "Yellow": "amarela", "Green": "verde", "Blue": "azul",
-            "Magenta": "roxa", "Gray": "cinza", "Black": "preta", "White": "branca"}
 
 # Tags gravadas pelo `rolo apply` que o digiKam não mexe: se diferem do roll.yaml, falta rodar o apply.
 CONFERIR = ("GPSLatitude", "GPSLongitude", "DateTimeOriginal", "LensModel", "City", "State", "Country", "ImageNumber")
-LER = (*TAGS_PICK, "XMP-xmp:Rating", "XMP-xmp:Label", "XMP-digiKam:ColorLabel", "XMP-dc:Description",
+LER = (*TAGS_PICK, *LER_PRINT, "XMP-xmp:Rating", "XMP-dc:Description",
        "ImageDescription", "XMP-dc:Subject", "EXIF:GPSLatitude", "EXIF:GPSLongitude", "DateTimeOriginal",
        "LensModel", "City", "State", "Country", "ImageNumber")
 
@@ -58,43 +57,45 @@ def avaliar(cfg, eq, pasta):
     hist = F.historico(pasta)
     rel = cfg.relativo(pasta)
     arqs = imagens(pasta)
-    quadros = montar_quadros(fi, len(arqs))
+    num = numeros(arqs)
+    quadros = montar_quadros(fi, max(num.values(), default=0))
     exif = exif_ler(arqs, *LER, numerico=True) if arqs else {}
     d = {a: exif.get(str(a), {}) for a in arqs}
     picks = {a: pick(d[a]) for a in arqs}
     etapas = [Etapa("import", OK, f"{len(arqs)} arquivos, rolo de {rolo.get('date')}")]
 
-    # classificar (digiKam): basta haver alguma nota, pick ou etiqueta
-    cor = _cor(eq.conv.get("print_label", "green"))
-    nome_cor = NOME_COR.get(cor, cor.lower())
-    verdes = [a for a in arqs if cor in (str(d[a].get("Label", "")).capitalize(),
-                                         DIGIKAM_ID.get(str(d[a].get("ColorLabel", ""))))]
+    # classificar (digiKam): basta haver alguma nota, pick, etiqueta ou tag print/
+    prods, legado = produtos_print(eq)
+    por_prod, desconhecidas = separar_print(d, eq)
+    a_imprimir = {a for fotos in por_prod.values() for a in fotos}
     aceitas = sum(p == "accepted" for p in picks.values())
     recusadas = sum(p == "rejected" for p in picks.values())
-    classificado = any(picks[a] in ("accepted", "rejected") or int(d[a].get("Rating") or 0) > 0
-                       or d[a].get("Label") or int(d[a].get("ColorLabel") or 0) for a in arqs)
-    resumo = f"{aceitas} aceitas, {recusadas} recusadas, {len(arqs) - aceitas - recusadas} sem pick · {len(verdes)} {nome_cor}(s)"
+    classificado = bool(a_imprimir) or any(
+        picks[a] in ("accepted", "rejected") or int(d[a].get("Rating") or 0) > 0
+        or d[a].get("Label") or int(d[a].get("ColorLabel") or 0) for a in arqs)
+    resumo = (f"{aceitas} aceitas, {recusadas} recusadas, {len(arqs) - aceitas - recusadas} sem pick"
+              f" · {len(a_imprimir)} para imprimir")
     etapas.append(Etapa("classificar", OK if classificado else PENDENTE,
                         resumo if classificado else "nenhuma nota, pick ou etiqueta ainda",
-                        "digiKam: nota, pick (recusadas ficam de fora), etiqueta verde"))
+                        "digiKam: nota, pick (recusadas ficam de fora), tags print/<produto>"))
 
-    # print (ramo lateral): verdes que ainda não foram para a gráfica
+    # print (ramo lateral): por produto, fotos marcadas que ainda não foram para a gráfica
     h = hist.get("print") or {}
-    enviadas = set(h.get("files") or [])
-    saida_print = cfg.outbox / "print" / pasta.name
-    if not enviadas and saida_print.is_dir():
-        enviadas = {p.stem for p in saida_print.iterdir()}
-    faltam = [a for a in verdes if a.stem not in enviadas]
+    faltam = {}
+    for prod, fotos in por_prod.items():
+        feitas = ja_impressas(cfg, pasta, hist, prod, legado)
+        if pendentes := [a for a in fotos if a.stem not in feitas]:
+            faltam[prod] = pendentes
+    aviso = "".join(f" · ⚠ tag print/{t} fora de print_products" for t in desconhecidas)
     if not classificado:
         e = Etapa("print", PENDENTE, "depois de classificar")
-    elif not verdes:
-        e = Etapa("print", PULADO, f"nenhuma foto {nome_cor}")
+    elif not por_prod:
+        e = Etapa("print", PULADO, "nenhuma foto com tag print/<produto>" + aviso)
     elif faltam:
-        e = Etapa("print", PENDENTE, f"{len(faltam)} de {len(verdes)} {nome_cor}(s) ainda não enviada(s)")
-    elif h:
-        e = Etapa("print", OK, f"{len(verdes)} enviada(s) em {h['at']}")
+        e = Etapa("print", PENDENTE, "falta enviar " + ", ".join(f"{len(v)} {p}" for p, v in faltam.items()) + aviso)
     else:
-        e = Etapa("print", OK, f"{len(verdes)} em {cfg.relativo(saida_print)} (envio não registrado)")
+        feito = ", ".join(f"{len(v)} {p}" for p, v in por_prod.items())
+        e = Etapa("print", OK, feito + (f", último envio {h['at']}" if h else " (envio não registrado)") + aviso)
     e.lateral, e.comando = True, f"rolo print {rel}"
     etapas.append(e)
 
@@ -110,7 +111,7 @@ def avaliar(cfg, eq, pasta):
         etapas.append(Etapa("sheet", PULADO, "sem Exif Notes"))
 
     # skill roll-sheet: todo quadro com local (no roll.yaml ou GPS da própria câmera)
-    sem_local = [n for n, a in enumerate(arqs, 1)
+    sem_local = [n for a, n in num.items()
                  if quadros[n].get("lat") is None and not quadros[n].get("location") and not d[a].get("GPSLatitude")]
     etapas.append(Etapa("skill", PENDENTE if sem_local else OK,
                         f"{len(sem_local)} quadro(s) sem local {_faixas(sem_local)}" if sem_local
@@ -119,10 +120,10 @@ def avaliar(cfg, eq, pasta):
 
     # apply: o EXIF bate com o que o roll.yaml manda gravar?
     try:
-        diferentes = [a for n, a in enumerate(arqs, 1)
+        diferentes = [a for a, n in num.items()
                       if any(not _igual(v, d[a].get(t)) for t, v in _esperado(eq, rolo, n, quadros[n]).items())]
         if diferentes:
-            nums = [n for n, a in enumerate(arqs, 1) if a in diferentes]
+            nums = [n for a, n in num.items() if a in diferentes]
             e = Etapa("apply", PENDENTE, f"{len(diferentes)} arquivo(s) com EXIF diferente do roll.yaml {_faixas(nums)}")
         else:
             quando = f" (último apply: {hist['apply']['at']})" if hist.get("apply") else ""
@@ -138,7 +139,7 @@ def avaliar(cfg, eq, pasta):
     etapas.append(etapa_albuns(hist, eleg, rel))
 
     # ai: não recusadas sem descrição
-    validas = [(n, a) for n, a in enumerate(arqs, 1) if picks[a] != "rejected"]
+    validas = [(n, a) for a, n in num.items() if picks[a] != "rejected"]
     sem_desc = [n for n, a in validas
                 if not (d[a].get("Description") or d[a].get("ImageDescription") or quadros[n].get("description"))]
     etapas.append(Etapa("ai", PENDENTE if sem_desc else OK,
@@ -208,8 +209,7 @@ def _mostrar_rolo(cfg, eq, pasta):
 
 
 def _pastas_de_rolo(cfg):
-    return sorted(p.parent for p in cfg.root.rglob(F.NOME)
-                  if not any(x.startswith("_") for x in p.relative_to(cfg.root).parts))
+    return sorted(p.parent for p in cfg.root.rglob(F.NOME) if not ignorada(cfg, p))
 
 
 def _panorama(cfg, eq, todos):
@@ -240,11 +240,11 @@ def _panorama(cfg, eq, todos):
         print()
     rolos = set(_pastas_de_rolo(cfg))
     antigas = {p.parent for p in cfg.root.rglob("*") if p.is_file() and p.suffix.lower() in (".jpg", ".tif", ".tiff", ".dng")
-               and not any(x.startswith("_") for x in p.relative_to(cfg.root).parts)} - rolos
+               and not ignorada(cfg, p)} - rolos
     if concluidos and not todos:
         print(f"{concluidos} rolo(s) concluído(s) (--all para ver).")
     if antigas:
-        print(f"{len(antigas)} pasta(s) sem roll.yaml, fora do fluxo (veja `rolo check`).")
+        print(f"{len(antigas)} pasta(s) sem roll.yaml, fora do fluxo (`rolo adopt` traz para o fluxo; veja `rolo check`).")
     print("Detalhes de um rolo: rolo status PASTA")
 
 
@@ -257,5 +257,6 @@ def executar(cfg, eq, args):
         _panorama(cfg, eq, args.all)
         return
     if not F.caminho(pasta).exists():
-        raise Erro(f"{cfg.relativo(pasta)} não tem roll.yaml (não passou pelo `rolo import`).")
+        raise Erro(f"{cfg.relativo(pasta)} não tem roll.yaml (não passou pelo `rolo import`; "
+                   f"se foi organizada à mão: `rolo adopt {cfg.relativo(pasta)}`).")
     _mostrar_rolo(cfg, eq, pasta)

@@ -2,7 +2,7 @@
 import argparse
 import sys
 
-from . import config, ia, importar, manutencao, metadados, publicar, status
+from . import adotar, config, ia, importar, manutencao, metadados, publicar, status
 from .equip import Equipamentos
 from .util import Erro
 
@@ -10,8 +10,8 @@ AJUDA = """\
 Fluxo de um rolo:
   rolo import [PASTA]         menu: câmera/filme/lente da base → pasta, nomes, DNG, EXIF base
                               (PASTA fora de _inbox/ é copiada; dentro, movida)
-  (digiKam)                   classificar: nota, pick (recusadas ficam de fora), etiqueta verde (gráfica)
-  rolo print FOLDER           exporta as verdes e envia para o Drive da gráfica
+  (digiKam)                   classificar: nota, pick (recusadas ficam de fora), tags print/<produto> (gráfica)
+  rolo print [FOLDER]         fotos com tag print/<produto> → Drive da gráfica, uma pasta por produto
   rolo sheet FOLDER --exifnotes X.json
                               monta o roll.yaml com o Exif Notes; complete com a skill roll-sheet
   rolo apply FOLDER           grava o roll.yaml nos arquivos (e reindexa o PhotoPrism)
@@ -21,6 +21,9 @@ Fluxo de um rolo:
   (digiKam)                   revisar a tag ai:generated
 
 Onde estou: rolo status [FOLDER]
+Pasta organizada à mão antes do rolo: rolo adopt FOLDER (ou uma pasta de rolos, ex.: 2026)
+                              roll.yaml a partir do nome e do EXIF que já existe + apply (padroniza);
+                              fotos dadas como já enviadas
 Outros: rolo backup | rolo check [FOLDER] | rolo config
 FOLDER pode ser relativa ao acervo (2026/11-novembro/...) ou ao diretório atual.
 """
@@ -51,6 +54,14 @@ def montar_parser():
                         "(sem a flag, pergunta)")
     s.add_argument("--exifnotes", help="JSON do Exif Notes, só para sugerir câmera/filme/título no menu")
 
+    s = sub.add_parser("adopt", help="traz para o fluxo pasta(s) organizada(s) à mão: roll.yaml a partir do nome "
+                                      "e do EXIF existente, sem renomear, e roda o apply (padroniza e reindexa o PhotoPrism)")
+    s.add_argument("folder", help="pasta do rolo, ou uma pasta acima (ex.: 2026) para adotar todas as que não têm roll.yaml")
+    s.add_argument("--unsent", action="store_true",
+                   help="as fotos ainda não foram enviadas (padrão: dá como já enviadas, e o `rolo albums` não as reenvia)")
+    s.add_argument("--dry-run", action="store_true", help="mostra o que faria, sem gravar")
+    s.add_argument("--no-apply", action="store_true", help="só cria o roll.yaml, sem rodar o `rolo apply`")
+
     s = sub.add_parser("sheet", help="cria/atualiza o roll.yaml a partir do Exif Notes")
     s.add_argument("folder")
     s.add_argument("--exifnotes", help="JSON exportado do Exif Notes")
@@ -72,9 +83,11 @@ def montar_parser():
                         "(as com prefixo de grupo do tags.yaml; tags simples só saem em fotos da versão antiga)")
     s.add_argument("--limit", type=int, help="processa no máximo N fotos (teste)")
 
-    s = sub.add_parser("print", help="exporta as fotos com a etiqueta da gráfica e envia")
-    s.add_argument("folder")
-    s.add_argument("--no-upload", action="store_true", help="só exporta para _outbox/")
+    s = sub.add_parser("print", help="exporta as fotos com tag print/<produto> ainda não enviadas, uma pasta por "
+                                     "produto, e envia à gráfica (sem FOLDER: todos os rolos)")
+    s.add_argument("folder", nargs="?")
+    s.add_argument("--no-upload", action="store_true", help="só exporta para _outbox/, sem enviar nem registrar")
+    s.add_argument("--again", action="store_true", help="inclui as já enviadas (reimpressão)")
 
     s = sub.add_parser("albums", aliases=["portfolio"],
                        help="exporta as fotos não recusadas ainda não enviadas, um álbum por sessão, e envia uma vez "
@@ -93,7 +106,7 @@ def montar_parser():
 
 
 COMANDOS = {
-    "import": importar.executar, "sheet": metadados.ficha,
+    "import": importar.executar, "adopt": adotar.executar, "sheet": metadados.ficha,
     "apply": metadados.aplicar, "ai": ia.executar, "print": publicar.grafica,
     "albums": publicar.albums, "portfolio": publicar.albums, "backup": manutencao.backup, "check": manutencao.checar,
     "status": status.executar,

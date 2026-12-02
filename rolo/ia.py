@@ -14,7 +14,7 @@ from pathlib import Path
 
 from . import ficha as F
 from .campos import TAG_AI, _lista, montar_quadros
-from .util import TAGS_PICK, Erro, pick, exif_gravar, exif_ler, imagens, para_jpg, trava
+from .util import TAGS_PICK, Erro, pick, exif_gravar, exif_ler, imagens, numeros, para_jpg, trava
 from .yamlio import carregar
 
 # campos de keyword que o digiKam espelha; os quatro andam juntos
@@ -175,14 +175,16 @@ def executar(cfg, eq, args):
     fi = F.ler(pasta)
     rolo = fi["roll"]
     arquivos = imagens(pasta)
-    quadros = montar_quadros(fi, len(arquivos))
+    num = numeros(arquivos)
+    quadros = montar_quadros(fi, max(num.values(), default=0))
     vocab = _vocabulario(cfg)
     if eq.digital(rolo["camera"]):
         vocab.pop("film_defects", None)
     atuais = exif_ler(arquivos, "XMP-dc:Description", "ImageDescription", *CAMPOS_KW, *TAGS_PICK)
 
     alvo, recusadas = [], 0
-    for n, a in enumerate(arquivos, 1):
+    for a in arquivos:
+        n = num[a]
         d = atuais.get(str(a), {})
         if pick(d) == "rejected":
             recusadas += 1

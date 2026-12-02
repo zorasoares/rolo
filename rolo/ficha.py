@@ -16,6 +16,7 @@ CABECALHO = """\
 # Priority: Exif Notes frames > manual/skill frames > ranges > roll.
 # Lenses always by their code in equipment.yaml.
 # Frame numbers below are FILE numbers (_01, _02…).
+# source: adopt = copied from the EXIF the files already had (`rolo adopt`, folder organised by hand).
 # roll.scan_order: how the lab delivered the scans (reversed = last scan was frame 1;
 #   `rolo import` already renamed them in film order).
 # roll.files_reversed: true = files were NOT renamed, so file _01 is the LAST frame of the film.
@@ -84,21 +85,22 @@ def historico(pasta):
     return carregar(p) if p.exists() else {}
 
 
-def registrar(pasta, etapa, arquivos=None, unir=False, albuns=None):
+def registrar(pasta, etapa, arquivos=None, unir=False, albuns=None, produtos=None):
     """Anota no .rolo-history.yaml que `etapa` terminou agora (e com quais arquivos, se for envio).
-    unir: soma os arquivos (e álbuns) aos já registrados, em vez de substituir.
-    albuns: {nome do álbum: [arquivos]} enviados nesta execução."""
+    unir: soma os arquivos (e álbuns/produtos) aos já registrados, em vez de substituir.
+    albuns: {nome do álbum: [arquivos]} enviados nesta execução; produtos: idem, por produto do `rolo print`."""
     h = historico(pasta)
     antes = (h.get(etapa) or {}) if unir else {}
     h[etapa] = {"at": dt.datetime.now().strftime("%Y-%m-%d %H:%M")}
     if arquivos is not None or antes.get("files"):
         novos = {Path(a).stem for a in arquivos or []}
         h[etapa]["files"] = sorted(novos | set(antes.get("files") or []))
-    if albuns is not None or antes.get("albums"):
-        todos = {k: set(v or []) for k, v in (antes.get("albums") or {}).items()}
-        for nome, arqs in (albuns or {}).items():
-            todos.setdefault(nome, set()).update(Path(a).stem for a in arqs)
-        h[etapa]["albums"] = {k: sorted(v) for k, v in sorted(todos.items())}
+    for chave, grupos in (("albums", albuns), ("products", produtos)):
+        if grupos is not None or antes.get(chave):
+            todos = {k: set(v or []) for k, v in (antes.get(chave) or {}).items()}
+            for nome, arqs in (grupos or {}).items():
+                todos.setdefault(nome, set()).update(Path(a).stem for a in arqs)
+            h[etapa][chave] = {k: sorted(v) for k, v in sorted(todos.items())}
     (Path(pasta) / HISTORICO).write_text(despejar(h), encoding="utf-8")
 
 
