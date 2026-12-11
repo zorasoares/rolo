@@ -1,6 +1,6 @@
 ---
 name: roll-sheet
-description: Completa o roll.yaml de um rolo de fotos (locais, GPS, lentes, horários, pessoas) a partir do que a usuária descreve na conversa, usando só os equipamentos de equipment.yaml, e roda `rolo apply`. Use sempre que ela falar de locais, horários ou lentes de quadros de um rolo, de EXIF/metadados de scans, de "ficha do rolo" ou do comando rolo. Substitui a geração de scripts .sh do exif-script-fotos.
+description: Completa o roll.yaml de um rolo de fotos (locais, GPS, lentes, horários, pessoas) a partir do que a usuária descreve na conversa, usando só os equipamentos de equipment.yaml, e roda `rolo apply`; com mais de um álbum, direciona a classificação por álbum (`rolo classify --album`). Use sempre que ela falar de locais, horários ou lentes de quadros de um rolo, de EXIF/metadados de scans, de "ficha do rolo", de classificar um rolo que já tem roll.yaml ou do comando rolo. Substitui a geração de scripts .sh do exif-script-fotos.
 ---
 
 # Ficha do rolo (roll.yaml)
@@ -38,5 +38,14 @@ O fluxo de fotos usa o comando `rolo` (código em `$FOTOS_ROOT/_workflow/rolo`).
 1. `rolo apply PASTA --dry-run --show 2` para conferir.
 2. `rolo apply PASTA`.
 3. Responda com um resumo curto: uma tabela por faixa (quadros, local, horário, lente/exposição), depois **O que foi assumido** e **O que precisa de confirmação** (locais sem GPS, conflitos com o Exif Notes, coordenadas aproximadas).
+4. **Classificar por álbum**: se o `roll.yaml` tem mais de um álbum (sessões diferentes em `album`, contando a padrão `<ano> <título do rolo>` dos quadros sem `album`), termine com um bloco "Classificar por álbum" e oriente a classificar **um álbum por vez**, não a pasta inteira: um bloco de código `bash` por álbum, na ordem do rolo, com a quantidade de fotos ao lado. Os álbuns e as quantidades saem das faixas e quadros do `roll.yaml`. Formato:
+
+   ```bash
+   rolo classify 2026/11-novembro/20261101-PEN-EES2-kodakvision3-250d-halloween --album "2026 Halloween"
+   ```
+
+   Use a PASTA relativa ao acervo e o nome da sessão sem prefixo, entre aspas. Lembre que `--reels` abre já em 9:16 para gravar. Não rode o `rolo classify` você mesmo: é interativo, ela classifica na janela. Com um álbum só, basta `rolo classify PASTA`.
+
+Quando ela pedir para classificar um rolo que já tem `roll.yaml` com mais de um álbum, faça o mesmo: liste os comandos por álbum em vez de mandar abrir a pasta inteira.
 
 Correções chegam uma de cada vez: edite o `roll.yaml`, rode `rolo apply` de novo e diga só o que mudou.

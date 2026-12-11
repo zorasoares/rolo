@@ -4,7 +4,8 @@ Fluxo de fotografia (filme e digital) num comando só. O mesmo código roda no *
 
 ```
 rolo import [PASTA]       → menu (câmera/filme/lente de equipment.yaml, ordem dos scans) → AAAA/MM-mes/AAAAMMDD-CAM-filme-titulo/
-  digiKam: classificar      nota, pick (recusadas ficam de fora), tags print/<produto> (gráfica)
+rolo classify [PASTA]     → janela para classificar pelo teclado: nota, pick (recusadas ficam de fora), cor; zoom e movimentos para gravar a tela
+  digiKam: classificar      (ou lá) nota, pick, cor; tags print/<produto> (gráfica) só no digiKam
   RapidRAW: editar          exporta NOME_edited.jpg na pasta do rolo (classificação só no digiKam)
 rolo print [PASTA]        → tags print/<produto> em JPG → Drive da gráfica, uma pasta por produto
 rolo sheet PASTA --exifnotes _inbox/x.json   → roll.yaml
@@ -66,7 +67,7 @@ Sem `album`, a sessão é `<ano do rolo> <título do rolo>` (ex.: `Analog - 2026
 
 O comando exporta para `_outbox/albuns/_staging/`, confere o EXIF, envia cada álbum ao Immich (`immich upload --album-name`, se `ROLO_IMMICH` não estiver vazio) e ao Google Photos (`rclone copy … <ROLO_GPHOTOS>album/<álbum>`, se `ROLO_GPHOTOS` não estiver vazio) e move os JPGs para `_outbox/albuns/<álbum>/`. **Cada foto é enviada uma vez só**: o `.rolo-history.yaml` guarda quais já foram (inclusive as do antigo `rolo portfolio`) e uma nova execução só envia as aceitas depois; sem fotos novas, diz "nada novo". Nada é apagado nem reenviado no Immich ou no Google. Foto ainda com `ai:generated` sai com aviso, mas sem o título, a descrição e as tags de grupo da IA (título/descrição do `roll.yaml` ficam); câmera, filme, lente, data e GPS vão sempre. Se o `rolo apply` rodar depois do envio, o `rolo status` avisa "dados antigos no Immich/Google", sem pedir reenvio. `--dry-run` deixa os JPGs no staging sem enviar nem registrar; `--force` exporta mesmo com EXIF incompleto. Rolo contratado: `share: false` na seção `roll` → só exporta para `_outbox/albuns/`, sem enviar (e registra como entregue). Configuração: `ROLO_GPHOTOS` (remoto base, ex. `gphotos:`) e `ROLO_IMMICH` (`on`; vazio, `off`, `false`, `no` ou `0` desliga — vale também para `share`) substituem `ROLO_RCLONE_GPHOTOS` e `ROLO_IMMICH_ALBUM`; as chaves antigas geram um aviso, e uma antiga vazia desliga a nova se ela não estiver definida. Sem nenhum destino ligado (e `share` ligado), os JPGs são exportados mas nada é registrado: ao ligar um destino, a próxima execução envia essas fotos.
 
-Seleção pelo digiKam:
+Seleção pelo digiKam (ou pelo `rolo classify`, para pick):
 
 | Comando | O que entra |
 |---|---|
@@ -74,7 +75,28 @@ Seleção pelo digiKam:
 | `rolo albums` | todas menos as com pick **recusada**; com `portfolio_pick: accepted` em `conventions`, só as **aceitas** |
 | `rolo ai` | todas menos as recusadas (e só onde falta descrição) |
 
-Prioridade dos metadados: **Exif Notes > roll.yaml (skill/manual) > base do rolo**. A nota e a etiqueta do digiKam nunca são tocadas.
+Prioridade dos metadados: **Exif Notes > roll.yaml (skill/manual) > base do rolo**. A nota e a etiqueta do digiKam nunca são tocadas, exceto pelo `rolo classify`.
+
+## Classificar pelo teclado (`rolo classify`)
+
+`rolo classify [PASTA] [--album SESSÃO]` (padrão: a pasta atual) abre uma janela com as fotos originais da pasta (sem `_vN`/`_edited`; DNG/ORF pela prévia embutida) para classificar só com o teclado, do jeito que dá para gravar a tela e postar. Grava nota, pick e etiqueta de cor **nos arquivos, no formato do digiKam** (`XMP-xmp:Rating` + Rating do EXIF, `PickLabel`, `Label` + `ColorLabel`), então `rolo status`, `rolo albums` e `rolo ai` leem igual. Depois, no digiKam: Item → Reread Metadata From Files. A pasta fica travada (`.rolo.lock`) enquanto a janela estiver aberta. Cada atalho mostra por um instante o que foi feito ("★★★★☆ Nota 4", "● Cor verde"). Precisa do PyQt5 (só no PC).
+
+| Tecla | O que faz |
+|---|---|
+| `1`…`5` (ou `Ctrl`+número) · `0` | nota · tira a nota |
+| `Ctrl`+`Alt`+`1`…`7` · `Ctrl`+`Alt`+`0` | cor: vermelho, laranja, amarelo, verde, azul, roxo, cinza · tira a cor |
+| `P` · `Ctrl`+`X` · `U` | aceita · recusa · limpa o pick |
+| `V` · `X` (parado) ou `→` · `←` | próxima · anterior |
+| `C` | elipse: entra no zoom pelo terço esquerdo, fica no zoom máximo passando pelo centro até o terço direito e volta à foto inteira; durante o movimento, pausa/continua (com suavidade) |
+| `Enter` | começa a elipse; de novo, com movimento (mesmo pausado) ou zoom, volta à foto inteira |
+| segurar `V` · `X` (em movimento) | acelera (3×, 4×… até 10×) · desacelera (½, 1/2,5… até 1/6); ao soltar, volta ao normal |
+| `Espaço` | tira o zoom: para o movimento e volta à foto inteira |
+| `Ctrl`+scroll · segurar o botão do meio | zoom no cursor (tirando o zoom, para na foto inteira, na posição inicial) · arrasta a foto (pode sair da tela) |
+| botão direito | ping: anéis que se expandem no ponto clicado, para destacar algo na gravação (acompanham a foto durante o movimento) |
+| `F` ou duplo clique · `Z` | encaixa na tela · zoom 100% |
+| `R` · `M` · `H` · `F11` · `Esc` | janela 9:16 (Reels) sem bordas, no monitor do mouse · próximo monitor · esconde o rodapé · tela cheia · sai |
+
+`--album "2026 Halloween"` abre só as fotos desse álbum do `roll.yaml` (o nome da sessão, sem prefixo; maiúsculas e espaços não importam). Sem `--album`, num rolo com mais de um álbum, o comando lista um `rolo classify … --album` por álbum e abre todas; a skill roll-sheet também sugere classificar álbum por álbum. `--reels` já abre em 9:16: a foto fica de 24% a 98% da altura e o aviso na faixa de cima, abaixo da interface do Instagram. Duração e aceleração dos movimentos: constantes no começo de `rolo/visualizador.py`. `--debug` mostra os avisos do libtiff, que ficam escondidos.
 
 ## Instalação
 
@@ -103,7 +125,7 @@ PhotoPrism: monte `/srv/data/fotos` como `originals` em modo somente leitura (`P
 ### PC (Linux)
 
 ```bash
-sudo apt install python3-yaml libimage-exiftool-perl rclone libvips-tools nfs-common digikam darktable
+sudo apt install python3-yaml python3-pyqt5 libimage-exiftool-perl rclone libvips-tools nfs-common digikam darktable
 # dnglab (ORF → DNG): baixe o .deb em https://github.com/dnglab/dnglab/releases e instale com apt
 curl -fsSL https://ollama.com/install.sh | sh && ollama pull qwen2.5vl:7b
 sudo npm i -g @immich/cli && immich login https://SEU-IMMICH/api SUA-API-KEY

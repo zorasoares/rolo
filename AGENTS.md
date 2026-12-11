@@ -25,10 +25,16 @@ CLI em Python (stdlib + PyYAML) para o fluxo de fotografia analógica e digital:
 - Erro esperado: `raise Erro(...)` (`rolo/util.py`), que o `main` mostra sem traceback.
 - Grave EXIF só por `exif_gravar` (`rolo/util.py`): uma execução do exiftool, `-overwrite_original`, nunca sidecars `.xmp`.
 - Envolva toda escrita numa pasta de rolo em `with trava(pasta):` — PC e servidor rodam o rolo nas mesmas pastas via NFS.
-- Nunca grave nota, pick ou etiqueta de cor do digiKam; só leia.
+- Nunca grave nota, pick ou etiqueta de cor do digiKam; só leia. Única exceção: `rolo classify` (`rolo/classificar.py`), que grava no formato do digiKam (`args_nota`, `args_cor`, `args_pick`).
+- PyQt5 só em `rolo/visualizador.py`, importado dentro de `classificar.executar`: o servidor não tem PyQt5 e os outros comandos não podem depender dele.
 - Prioridade dos metadados: Exif Notes > frames skill/manual > ranges > roll. Equipamentos sempre pelo código de `equipment.yaml`.
 - Campo novo ou alterado no `roll.yaml`: atualize `FIELDS` (`rolo/campos.py`), `CABECALHO` (`rolo/ficha.py`), o README e `skill/roll-sheet/SKILL.md`.
 - Flag ou subcomando novo: atualize `AJUDA` (`rolo/cli.py`), o README e, se a skill usa, o `SKILL.md`.
 - Etapa que conclui trabalho numa pasta registra com `F.registrar(pasta, etapa)`; `rolo/status.py` deduz a etapa disso e do EXIF — altere os dois juntos.
 
 <!-- /bmad:context -->
+
+## rolo classify (preservar no refresh do bloco acima)
+
+- `rolo classify` é a única parte que grava nota, pick e etiqueta de cor, no formato do digiKam (`args_nota`, `args_cor`, `args_pick` em `rolo/classificar.py`).
+- PyQt5 só em `rolo/visualizador.py`, importado dentro de `classificar.executar`: o servidor não tem PyQt5.

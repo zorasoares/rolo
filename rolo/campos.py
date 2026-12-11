@@ -144,14 +144,20 @@ def args_lente(L, q):
     return args
 
 
-def album_de(eq, rolo, n_arquivo, q):
-    """Nome completo do álbum de uma foto: '<Prefixo> - <sessão>'.
-    Prefixo: filme → Analog; digital com lente vintage → Vintage; outro digital → Photography;
-    digital com personal: true → sem prefixo. Sessão: `album` da faixa/quadro, senão '<ano> <título do rolo>'."""
+def sessao_de(rolo, q):
+    """Sessão do álbum, sem o prefixo: `album` da faixa/quadro, senão '<ano> <título do rolo>'."""
     sessao = str(q.get("album") or "").strip()
     if not sessao:
         titulo = rolo.get("title") or rolo.get("folder") or ""
         sessao = f"{str(rolo['date'])[:4]} {titulo}".strip()
+    return sessao
+
+
+def album_de(eq, rolo, n_arquivo, q):
+    """Nome completo do álbum de uma foto: '<Prefixo> - <sessão>'.
+    Prefixo: filme → Analog; digital com lente vintage → Vintage; outro digital → Photography;
+    digital com personal: true → sem prefixo. Sessão: `album` da faixa/quadro, senão '<ano> <título do rolo>'."""
+    sessao = sessao_de(rolo, q)
     if not eq.digital(rolo["camera"]):
         prefixo = "Analog"
     elif q.get("personal"):

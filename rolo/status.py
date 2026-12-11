@@ -64,7 +64,7 @@ def avaliar(cfg, eq, pasta):
     picks = {a: pick(d[a]) for a in arqs}
     etapas = [Etapa("import", OK, f"{len(arqs)} arquivos, rolo de {rolo.get('date')}")]
 
-    # classificar (digiKam): basta haver alguma nota, pick, etiqueta ou tag print/
+    # classificar (rolo classify ou digiKam): basta haver alguma nota, pick, etiqueta ou tag print/
     prods, legado = produtos_print(eq)
     por_prod, desconhecidas = separar_print(d, eq)
     a_imprimir = {a for fotos in por_prod.values() for a in fotos}
@@ -77,7 +77,8 @@ def avaliar(cfg, eq, pasta):
               f" · {len(a_imprimir)} para imprimir")
     etapas.append(Etapa("classificar", OK if classificado else PENDENTE,
                         resumo if classificado else "nenhuma nota, pick ou etiqueta ainda",
-                        "digiKam: nota, pick (recusadas ficam de fora), tags print/<produto>"))
+                        "rolo classify ou digiKam: nota, pick (recusadas ficam de fora); "
+                        "tags print/<produto> no digiKam"))
 
     # print (ramo lateral): por produto, fotos marcadas que ainda não foram para a gráfica
     h = hist.get("print") or {}
