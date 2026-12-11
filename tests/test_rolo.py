@@ -852,6 +852,72 @@ class TestCheck(Base):
         self.assertFalse(ignorada(cfg, cfg.root / "2026" / "08-agosto" / "r" / "x.jpg"))
 
 
+class TestClassificar(unittest.TestCase):
+    """rolo classify grava no formato que o digiKam e o resto do rolo leem."""
+
+    def setUp(self):
+        self.dir = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.dir)
+        self.foto = self.dir / "f.jpg"
+        shutil.copy(next(Path(__file__).parent.glob("fixtures/*.jpg"), None) or self._jpg(), self.foto)
+
+    def _jpg(self):
+        p = self.dir / "base.jpg"
+        # menor JPEG válido (1x1), sem depender de bibliotecas de imagem
+        p.write_bytes(bytes.fromhex(
+            "ffd8ffe000104a46494600010100000100010000ffdb004300080606070605080707070909080a0c140d0c0b0b0c1912130f"
+            "141d1a1f1e1d1a1c1c20242e2720222c231c1c2837292c30313434341f27393d38323c2e333432ffc0000b080001000101"
+            "011100ffc4001f0000010501010101010100000000000000000102030405060708090a0bffc400b5100002010303020403"
+            "050504040000017d01020300041105122131410613516107227114328191a1082342b1c11552d1f02433627282090a1617"
+            "18191a25262728292a3435363738393a434445464748494a535455565758595a636465666768696a737475767778797a83"
+            "8485868788898a92939495969798999aa2a3a4a5a6a7a8a9aab2b3b4b5b6b7b8b9bac2c3c4c5c6c7c8c9cad2d3d4d5d6d7"
+            "d8d9dae1e2e3e4e5e6e7e8e9eaf1f2f3f4f5f6f7f8f9faffda0008010100003f00fbd3ffd9"))
+        return p
+
+    def test_grava_e_le_como_o_digikam(self):
+        from rolo.classificar import LER, args_cor, args_nota, args_pick, ler
+        from rolo.util import exif_gravar, exif_ler, pick
+        exif_gravar([(self.foto, args_nota(4) + args_cor(3) + args_pick("rejected"))])
+        d = exif_ler([self.foto], *LER, numerico=True)[str(self.foto)]
+        self.assertEqual((d["Rating"], d["Label"], d["ColorLabel"], d["PickLabel"]), (4, "Green", 4, 1))
+        self.assertEqual(pick(d), "rejected")  # o que o rolo albums/ai usam
+        self.assertEqual(ler(d)["rating"], 4)
+        self.assertEqual(ler(d)["color"], 3)
+        exif_gravar([(self.foto, args_nota(0) + args_cor(None) + args_pick(None))])
+        d = exif_ler([self.foto], *LER, numerico=True)[str(self.foto)]
+        self.assertEqual(ler(d), {"rating": 0, "color": None, "pick": None, "orientation": None})
+
+    def test_le_etiqueta_do_lightroom(self):
+        from rolo.classificar import ler
+        self.assertEqual(ler({"Label": "Purple"})["color"], 5)
+        self.assertEqual(ler({"PickLabel": 3, "Rating": 9})["pick"], "accepted")
+        self.assertEqual(ler({"Rating": 9})["rating"], 5)
+
+    def test_sessoes_por_album(self):
+        from rolo import ficha as F
+        from rolo.classificar import sessoes
+        arqs = []
+        for n in range(1, 5):
+            p = self.dir / f"x_20261101_{n:02d}.jpg"
+            p.write_bytes(b"")
+            arqs.append(p)
+        F.gravar(self.dir, {"roll": {"date": "2026-11-01", "title": "halloween", "camera": "x", "film": "y"},
+                            "ranges": [{"frames": "1-2", "album": "2026 Tatu Bola"}],
+                            "frames": [{"n": 4, "album": "2026 Lula Lá"}]})
+        g = sessoes(self.dir, arqs)
+        self.assertEqual(list(g), ["2026 Tatu Bola", "2026 halloween", "2026 Lula Lá"])
+        self.assertEqual([a.name for a in g["2026 Tatu Bola"]], ["x_20261101_01.jpg", "x_20261101_02.jpg"])
+        self.assertEqual(sessoes(self.dir / "f.jpg", []), {})  # sem roll.yaml: sem álbuns
+
+    def test_cli_nao_depende_do_pyqt(self):
+        import subprocess
+        codigo = ("import sys; sys.modules['PyQt5'] = None; sys.path.insert(0, %r); "
+                  "from rolo import cli; cli.montar_parser().parse_args(['classify', '--reels'])"
+                  % str(Path(__file__).parent.parent))
+        r = subprocess.run([sys.executable, "-c", codigo], capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stderr)
+
+
 class TestDocumentacao(unittest.TestCase):
     def test_cabecalho_lista_todos_os_campos(self):
         from rolo.campos import FIELDS

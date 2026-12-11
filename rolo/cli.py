@@ -2,7 +2,7 @@
 import argparse
 import sys
 
-from . import adotar, config, ia, importar, manutencao, metadados, publicar, status
+from . import adotar, classificar, config, ia, importar, manutencao, metadados, publicar, status
 from .equip import Equipamentos
 from .util import Erro
 
@@ -10,7 +10,10 @@ AJUDA = """\
 Fluxo de um rolo:
   rolo import [PASTA]         menu: câmera/filme/lente da base → pasta, nomes, DNG, EXIF base
                               (PASTA fora de _inbox/ é copiada; dentro, movida)
-  (digiKam)                   classificar: nota, pick (recusadas ficam de fora), tags print/<produto> (gráfica)
+  rolo classify [FOLDER]      classificar pelo teclado: nota, pick (recusadas ficam de fora), cor;
+                              zoom e movimento para gravar a tela (--reels: janela 9:16;
+                              --album "2026 Halloween": só um álbum do roll.yaml)
+  (digiKam)                   ou classificar lá; tags print/<produto> (gráfica) só no digiKam
   rolo print [FOLDER]         fotos com tag print/<produto> → Drive da gráfica, uma pasta por produto
   rolo sheet FOLDER --exifnotes X.json
                               monta o roll.yaml com o Exif Notes; complete com a skill roll-sheet
@@ -62,6 +65,13 @@ def montar_parser():
     s.add_argument("--dry-run", action="store_true", help="mostra o que faria, sem gravar")
     s.add_argument("--no-apply", action="store_true", help="só cria o roll.yaml, sem rodar o `rolo apply`")
 
+    s = sub.add_parser("classify", help="janela para classificar o rolo pelo teclado (nota, pick, cor), com zoom "
+                                        "e movimentos para gravar a tela; grava como o digiKam")
+    s.add_argument("folder", nargs="?", help="pasta do rolo (padrão: a pasta atual)")
+    s.add_argument("--album", help="só as fotos deste álbum do roll.yaml (a sessão, ex.: \"2026 Halloween\")")
+    s.add_argument("--reels", action="store_true", help="abre a janela já no formato 9:16 (Reels), sem bordas")
+    s.add_argument("--debug", action="store_true", help="mostra os avisos do libtiff/Qt no terminal")
+
     s = sub.add_parser("sheet", help="cria/atualiza o roll.yaml a partir do Exif Notes")
     s.add_argument("folder")
     s.add_argument("--exifnotes", help="JSON exportado do Exif Notes")
@@ -106,7 +116,7 @@ def montar_parser():
 
 
 COMANDOS = {
-    "import": importar.executar, "adopt": adotar.executar, "sheet": metadados.ficha,
+    "import": importar.executar, "adopt": adotar.executar, "classify": classificar.executar, "sheet": metadados.ficha,
     "apply": metadados.aplicar, "ai": ia.executar, "print": publicar.grafica,
     "albums": publicar.albums, "portfolio": publicar.albums, "backup": manutencao.backup, "check": manutencao.checar,
     "status": status.executar,

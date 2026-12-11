@@ -1,0 +1,128 @@
+"""rolo classify: visualizador para classificar um rolo (nota, pick e etiqueta de cor) pelo teclado.
+
+Única parte do rolo que grava nota, pick e etiqueta de cor, no mesmo formato do digiKam, para o
+digiKam e o resto do rolo (status, albums) lerem igual. A janela (PyQt5) fica em `visualizador.py`,
+importado só aqui: no servidor, sem PyQt5, os outros comandos continuam funcionando.
+"""
+import os
+from pathlib import Path
+
+from . import ficha as F
+from .campos import montar_quadros, sessao_de
+from .util import Erro, TAGS_PICK, exif_gravar, exif_ler, imagens, numeros, pick, trava
+
+# (nome exibido, Label do XMP, cor na tela); a posição + 1 é o ColorLabel do digiKam
+CORES = [
+    ("Vermelho", "Red", "#e5484d"),
+    ("Laranja", "Orange", "#f76b15"),
+    ("Amarelo", "Yellow", "#ffc53d"),
+    ("Verde", "Green", "#30a46c"),
+    ("Azul", "Blue", "#0090ff"),
+    ("Roxo", "Magenta", "#8e4ec6"),
+    ("Cinza", "Gray", "#8b8d98"),
+]
+_POR_LABEL = {c[1].lower(): i for i, c in enumerate(CORES)}
+_POR_LABEL["purple"] = 5  # Lightroom chama de Purple
+
+LER = (*TAGS_PICK, "XMP-xmp:Rating", "XMP-xmp:Label", "XMP-digiKam:ColorLabel", "Orientation")
+RAW = {".dng", ".orf"}  # mostrados pela prévia JPEG embutida
+
+
+def args_nota(n):
+    """Nota 0 (sem nota) a 5 estrelas: XMP do digiKam e o Rating do EXIF, que o Windows lê."""
+    return [f"-XMP-xmp:Rating={n}", f"-IFD0:Rating={n}", f"-IFD0:RatingPercent={[0, 1, 25, 50, 75, 99][n]}"]
+
+
+def args_cor(i):
+    """Índice em CORES, ou None para tirar a etiqueta."""
+    if i is None:
+        return ["-XMP-xmp:Label=", "-XMP-digiKam:ColorLabel="]
+    return [f"-XMP-xmp:Label={CORES[i][1]}", f"-XMP-digiKam:ColorLabel={i + 1}"]
+
+
+def args_pick(valor):
+    """'accepted', 'rejected' ou None no PickLabel do digiKam (1 recusada, 3 aceita), que `util.pick` lê.
+    O xmpDM:pick do Lightroom fica de fora: o exiftool 12.40 do PC não conhece a tag."""
+    return [f"-XMP-digiKam:PickLabel={ {'accepted': 3, 'rejected': 1}.get(valor, '') }"]
+
+
+def ler(dados):
+    """Classificação de uma foto lida com exif_ler(..., *LER, numerico=True)."""
+    try:
+        cl = int(dados.get("ColorLabel") or 0)
+    except ValueError:
+        cl = 0
+    cor = cl - 1 if 1 <= cl <= len(CORES) else _POR_LABEL.get(str(dados.get("Label", "")).lower())
+    try:
+        nota = max(0, min(5, int(dados.get("Rating") or 0)))
+    except ValueError:
+        nota = 0
+    return {"rating": nota, "color": cor, "pick": pick(dados), "orientation": dados.get("Orientation")}
+
+
+def _chave(nome):
+    return " ".join(str(nome).split()).lower()  # como o rolo albums: maiúsculas e espaços não separam
+
+
+def sessoes(pasta, arqs):
+    """{sessão do álbum: [arquivos]} na ordem do rolo, pelo roll.yaml (vazio sem roll.yaml)."""
+    if not F.caminho(pasta).exists():
+        return {}
+    fi = F.ler(pasta)
+    num = numeros(arqs)
+    quadros = montar_quadros(fi, max(num.values(), default=0))
+    grupos = {}
+    for a in arqs:
+        grupos.setdefault(sessao_de(fi["roll"], quadros.get(num[a], {})), []).append(a)
+    return grupos
+
+
+def executar(cfg, eq, args):
+    pasta = cfg.resolver(args.folder) if args.folder else Path.cwd()
+    if not pasta.is_dir():
+        raise Erro(f"Pasta não encontrada: {args.folder}")
+    arqs = imagens(pasta)  # só originais: nota e pick valem para o quadro, não para _vN/_edited
+    if not arqs:
+        raise Erro(f"Nenhuma foto em {cfg.relativo(pasta)}")
+    grupos = sessoes(pasta, arqs)
+    if args.album:
+        if not grupos:
+            raise Erro(f"{cfg.relativo(pasta)} não tem roll.yaml: sem álbuns para escolher.")
+        achados = [s for s in grupos if _chave(s) == _chave(args.album)]
+        if not achados:
+            raise Erro(f"Álbum \"{args.album}\" não está no roll.yaml. Álbuns: "
+                       + "; ".join(f"{s} ({len(fs)})" for s, fs in grupos.items()))
+        arqs = grupos[achados[0]]
+        print(f"Álbum {achados[0]}:", end=" ")
+    elif len(grupos) > 1:
+        print(f"Este rolo tem {len(grupos)} álbuns; para classificar um por vez:")
+        for s, fs in grupos.items():
+            print(f"  rolo classify {cfg.relativo(pasta)} --album \"{s}\"   ({len(fs)} fotos)")
+        print("Abrindo todas as fotos.", end=" ")
+    try:
+        from . import visualizador
+    except ImportError as e:
+        raise Erro(f"O `rolo classify` precisa do PyQt5 nesta máquina ({e}). Veja o README (seção Instalação).")
+    exif = exif_ler(arqs, *LER, numerico=True)
+    meta = {str(a): ler(exif.get(str(a), {})) for a in arqs}
+    print(f"{len(arqs)} fotos em {cfg.relativo(pasta)}. Atalhos: README, seção `rolo classify`.")
+
+    stderr = None
+    if not args.debug:
+        # libtiff enche o terminal de avisos inofensivos sobre tags desconhecidas dos scanners
+        stderr = os.dup(2)
+        devnull = os.open(os.devnull, os.O_WRONLY)
+        os.dup2(devnull, 2)
+        os.close(devnull)
+    try:
+        with trava(pasta):  # a sessão inteira: nada de `rolo apply` gravando junto
+            visualizador.abrir([str(a) for a in arqs], meta, gravar, reels=args.reels)
+    finally:
+        if stderr is not None:
+            os.dup2(stderr, 2)
+            os.close(stderr)
+
+
+def gravar(lotes):
+    """Chamado pela janela numa thread de fundo: [(arquivo, args)]."""
+    exif_gravar(lotes, mostrar_erros=False)
