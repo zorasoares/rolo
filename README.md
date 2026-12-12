@@ -89,7 +89,7 @@ Prioridade dos metadados: **Exif Notes > roll.yaml (skill/manual) > base do rolo
 | `V` · `X` (parado) ou `→` · `←` | próxima · anterior |
 | `C` | elipse: entra no zoom pelo terço esquerdo, fica no zoom máximo passando pelo centro até o terço direito e volta à foto inteira; durante o movimento, pausa/continua (com suavidade) |
 | `Enter` | começa a elipse; de novo, com movimento (mesmo pausado) ou zoom, volta à foto inteira |
-| segurar `V` · `X` (em movimento) | acelera (3×, 4×… até 10×) · desacelera (½, 1/2,5… até 1/6); ao soltar, volta ao normal |
+| segurar `V` · `X` (em movimento) | acelera (3×, 4×… até 10×) · desacelera (½, 1/2,5… até 1/6); na elipse do `C`, o `X` faz voltar na velocidade normal (até o começo); ao soltar, volta ao normal |
 | `Espaço` | tira o zoom: para o movimento e volta à foto inteira |
 | `Ctrl`+scroll · segurar o botão do meio | zoom no cursor (tirando o zoom, para na foto inteira, na posição inicial) · arrasta a foto (pode sair da tela) |
 | botão direito | ping: anéis que se expandem no ponto clicado, para destacar algo na gravação (acompanham a foto durante o movimento) |

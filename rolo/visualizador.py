@@ -7,8 +7,8 @@ Atalhos
   Espaço                      tirar o zoom (para qualquer movimento e volta
                               à foto inteira)
   V / X  durante o movimento  segurando: acelera / desacelera (cada vez
-                              mais quanto mais tempo segurar); ao soltar,
-                              volta ao normal
+                              mais quanto mais tempo segurar); na elipse,
+                              X faz voltar; ao soltar, volta ao normal
   V / X  sem movimento        próxima / foto anterior
   Ctrl + scroll               zoom (ancorado no cursor); tirando o zoom, para
                               na foto inteira, na posição inicial
@@ -60,6 +60,8 @@ CIRCULO_RAMPA = 0.2     # fração do tempo para entrar (e para sair) do zoom
 V_INICIAL, V_POR_SEGUNDO, V_LIMITE = 3.0, 1.0, 10.0
 # segurando X: 1/2 no 1º segundo, 1/2,5 no 2º, 1/3 no 3º... até 1/6
 X_INICIAL, X_POR_SEGUNDO, X_LIMITE = 2.0, 0.5, 6.0
+# na elipse, segurando X: volta na velocidade normal (para no começo)
+X_VOLTA = 1.0
 VELOCIDADE_SUAVIDADE = 0.45      # segundos para trocar de velocidade
 
 # --------------------------------------------------------------- gravação
@@ -487,6 +489,8 @@ class Viewer(QGraphicsView):
             secs = self.held_clock.elapsed() // 1000
             if self.held_key == Qt.Key_V:
                 self.speed_target = min(V_LIMITE, V_INICIAL + V_POR_SEGUNDO * secs)
+            elif self.driven is self.circle_anim:
+                self.speed_target = -X_VOLTA
             else:
                 self.speed_target = 1 / min(X_LIMITE,
                                             X_INICIAL + X_POR_SEGUNDO * secs)
@@ -515,7 +519,12 @@ class Viewer(QGraphicsView):
             self.drive_timer.stop()
             return
         self.anim_t += dt * 1000 * self.speed
-        if self.anim_t >= a.duration():
+        if self.anim_t <= 0:
+            # voltando (X na elipse): para no começo, sem encerrar; soltar
+            # o X segue em frente
+            self.anim_t = 0.0
+            a.setCurrentTime(0)
+        elif self.anim_t >= a.duration():
             gen = self.drive_gen
             a.setCurrentTime(a.duration())  # o Qt para e emite finished
             # se o finished não encadeou outra animação e ela não parou
