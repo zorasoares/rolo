@@ -13,7 +13,9 @@ Fluxo de um rolo:
   rolo classify [FOLDER]      classificar pelo teclado: nota (1–5), pick (recusadas ficam de fora),
                               tags print/<produto> (Ctrl+1…N) e todo/edit (E);
                               zoom e movimento para gravar a tela (--reels: janela 9:16;
-                              --album "2026 Halloween": só um álbum do roll.yaml)
+                              --album "2026 Halloween": só um álbum do roll.yaml;
+                              --react: 9:16 com fundo verde para o chroma key;
+                              --dry-run: não grava nada, só para o react)
   (digiKam)                   ou classificar lá (nota, pick, tags print/<produto> e todo/edit)
   rolo print [FOLDER]         fotos com tag print/<produto> → Drive da gráfica, uma pasta por produto
   rolo sheet FOLDER --exifnotes X.json
@@ -71,6 +73,10 @@ def montar_parser():
     s.add_argument("folder", nargs="?", help="pasta do rolo (padrão: a pasta atual)")
     s.add_argument("--album", help="só as fotos deste álbum do roll.yaml (a sessão, ex.: \"2026 Halloween\")")
     s.add_argument("--reels", action="store_true", help="abre a janela já no formato 9:16 (Reels), sem bordas")
+    s.add_argument("--react", action="store_true",
+                   help="--reels com fundo verde: a foto em cima e o aviso embaixo dela, para o chroma key do react")
+    s.add_argument("--dry-run", action="store_true",
+                   help="não grava nada nas fotos (nota, pick e tags somem ao fechar): só para gravar o react")
     s.add_argument("--debug", action="store_true", help="mostra os avisos do libtiff/Qt no terminal")
 
     s = sub.add_parser("sheet", help="cria/atualiza o roll.yaml a partir do Exif Notes")

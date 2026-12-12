@@ -89,17 +89,17 @@ Prioridade dos metadados: **Exif Notes > roll.yaml (skill/manual) > base do rolo
 | `Ctrl`+`1`…`N` · `Ctrl`+`0` | liga/desliga a tag `print/<produto>`, na ordem de `print_products` (hoje: 1 fosco-10x15, 2 brilho-10x15, 3 a3-sulfite, 4 a4-sulfite; até 9) · tira todas as `print/` |
 | `E` | liga/desliga a tag `todo/edit` |
 | `P` · `Ctrl`+`X` · `U` | aceita · recusa · limpa o pick |
-| `V` · `X` (parado) ou `→` · `←` | próxima · anterior |
-| `C` | elipse: entra no zoom pelo terço esquerdo, fica no zoom máximo passando pelo centro até o terço direito e volta à foto inteira; durante o movimento, pausa/continua (com suavidade) |
-| `Enter` | começa a elipse; de novo, com movimento (mesmo pausado) ou zoom, volta à foto inteira |
+| `V` · `X` (parado) ou `→` · `←` | próxima · anterior; o `V` mostra a foto inteira por 1 s (`PASSEIO_ESPERA`) e já começa a elipse do `C`; as setas e o `X` não. Nesse 1 s, tecla que mexe na foto (setas, `C`, `Espaço`, `F`, `Z`…), arrastar ou Ctrl + scroll cancela; dar nota, pick ou tag não |
+| `C` ou `Enter` | elipse: entra no zoom pelo terço esquerdo, fica no zoom máximo passando pelo centro até o terço direito e volta à foto inteira; de novo, com movimento (mesmo pausado) ou zoom, tira o zoom, voltando devagar (1,2 s, `VOLTA_DURACAO`) à foto inteira |
 | segurar `V` · `X` (em movimento) | acelera (3×, 4×… até 10×) · desacelera (½, 1/2,5… até 1/6); na elipse do `C`, o `X` faz voltar na velocidade normal (até o começo); ao soltar, volta ao normal |
-| `Espaço` | tira o zoom: para o movimento e volta à foto inteira |
+| `Espaço` | durante o movimento, pausa/continua (com suavidade) |
 | `Ctrl`+scroll · segurar o botão do meio | zoom no cursor (tirando o zoom, para na foto inteira, na posição inicial) · arrasta a foto (pode sair da tela) |
-| botão direito | ping: anéis que se expandem no ponto clicado, para destacar algo na gravação (acompanham a foto durante o movimento) |
+| botão direito | ping: anéis que se expandem no ponto clicado, para destacar algo na gravação (acompanham a foto durante o movimento); no Reels, o 1º clique só acende o laser |
 | `F` ou duplo clique · `Z` | encaixa na tela · zoom 100% |
-| `R` · `M` · `H` · `F11` · `Esc` | janela 9:16 (Reels) sem bordas, no monitor do mouse · próximo monitor · esconde o rodapé · tela cheia · sai |
+| `R` · `M` · `H` · `F11` · `Esc` | janela 9:16 (Reels) sem bordas, sem o mouse: o botão direito acende um ponto de laser, que segue o mouse e some depois de 1,5 s parado (`LASER_PARADO`); só mexer o mouse não acende; no monitor do mouse · próximo monitor · esconde o rodapé · tela cheia · sai |
+| `G` | fundo verde puro (#00ff00) / preto, para chroma key: na edição, a gravação da tela vai por cima do seu vídeo, que aparece fora da foto e some quando o zoom cobre a tela. No Reels, a foto sobe para 8%–66% da altura (a vertical começa em 3%, a horizontal para por volta de 44%) e o aviso vai na borda de baixo dela, entre a foto e o rosto, sem fade para não sair esverdeado |
 
-`--album "2026 Halloween"` abre só as fotos desse álbum do `roll.yaml` (o nome da sessão, sem prefixo; maiúsculas e espaços não importam). Sem `--album`, num rolo com mais de um álbum, o comando lista um `rolo classify … --album` por álbum e abre todas; a skill roll-sheet também sugere classificar álbum por álbum. `--reels` já abre em 9:16: a foto fica de 24% a 98% da altura e o aviso na faixa de cima, abaixo da interface do Instagram. Duração e aceleração dos movimentos: constantes no começo de `rolo/visualizador.py`. `--debug` mostra os avisos do libtiff, que ficam escondidos.
+`--album "2026 Halloween"` abre só as fotos desse álbum do `roll.yaml` (o nome da sessão, sem prefixo; maiúsculas e espaços não importam). Sem `--album`, num rolo com mais de um álbum, o comando lista um `rolo classify … --album` por álbum e abre todas; a skill roll-sheet também sugere classificar álbum por álbum. `--reels` já abre em 9:16: a foto cabe entre 24% e 98% da altura, encostada em cima, e o aviso fica na faixa de cima, abaixo da interface do Instagram; na foto horizontal sobra uma faixa preta embaixo para a legenda do vídeo. `--react` é o `--reels` já com o fundo verde (`G`): a foto fica entre 8% e 66% da altura (a vertical começa em 3%, para ganhar largura; a horizontal, limitada pela largura, para por volta de 44%), logo abaixo da interface do Instagram, o aviso de nota/pick/tag fica na borda de baixo dela e o resto da tela é seu vídeo, sem precisar mover nada no editor. `--dry-run` não grava nada nas fotos nem trava a pasta: nota, pick e tags aparecem na tela mas somem ao fechar, para gravar um react sem mexer na classificação. Duração e aceleração dos movimentos: constantes no começo de `rolo/visualizador.py`. `--debug` mostra os avisos do libtiff, que ficam escondidos.
 
 ## Instalação
 

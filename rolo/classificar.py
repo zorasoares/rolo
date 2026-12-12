@@ -114,9 +114,16 @@ def executar(cfg, eq, args):
         devnull = os.open(os.devnull, os.O_WRONLY)
         os.dup2(devnull, 2)
         os.close(devnull)
+    if args.dry_run:
+        print("--dry-run: nada é gravado nas fotos; a classificação some ao fechar.")
     try:
-        with trava(pasta):  # a sessão inteira: nada de `rolo apply` gravando junto
-            visualizador.abrir([str(a) for a in arqs], meta, gravar, produtos[:9], reels=args.reels)
+        if args.dry_run:  # sem gravar, sem trava: dá para gravar um react com `rolo apply` rodando
+            visualizador.abrir([str(a) for a in arqs], meta, lambda lotes: None, produtos[:9],
+                                reels=args.reels, react=args.react)
+        else:
+            with trava(pasta):  # a sessão inteira: nada de `rolo apply` gravando junto
+                visualizador.abrir([str(a) for a in arqs], meta, gravar, produtos[:9],
+                                reels=args.reels, react=args.react)
     finally:
         if stderr is not None:
             os.dup2(stderr, 2)
