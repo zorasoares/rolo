@@ -1,7 +1,7 @@
-"""rolo classify: visualizador para classificar um rolo (nota, pick e etiqueta de cor) pelo teclado.
+"""rolo classify: visualizador para classificar um rolo (nota, pick e tags de fluxo) pelo teclado.
 
-Única parte do rolo que grava nota, pick e etiqueta de cor, no mesmo formato do digiKam, para o
-digiKam e o resto do rolo (status, albums) lerem igual. A janela (PyQt5) fica em `visualizador.py`,
+Única parte do rolo que grava nota, pick e as tags print/<produto> e todo/edit, no mesmo formato do
+digiKam, para o digiKam e o resto do rolo (status, print, albums) lerem igual. Etiqueta de cor só é lida. A janela (PyQt5) fica em `visualizador.py`,
 importado só aqui: no servidor, sem PyQt5, os outros comandos continuam funcionando.
 """
 import os
@@ -9,9 +9,12 @@ from pathlib import Path
 
 from . import ficha as F
 from .campos import montar_quadros, sessao_de
-from .util import Erro, TAGS_PICK, exif_gravar, exif_ler, imagens, numeros, pick, trava
+from .publicar import produtos_print
+from .util import (Erro, RAIZES_FLUXO, TAGS_HIER, TAGS_PICK, exif_gravar, exif_ler, imagens, numeros, pick,
+                   tags_hierarquicas, trava)
 
-# (nome exibido, Label do XMP, cor na tela); a posição + 1 é o ColorLabel do digiKam
+# (nome exibido, Label do XMP, cor na tela); a posição + 1 é o ColorLabel do digiKam. Só para mostrar
+# a etiqueta que já existe (do digiKam ou do verde legado da gráfica): o classify não grava cor.
 CORES = [
     ("Vermelho", "Red", "#e5484d"),
     ("Laranja", "Orange", "#f76b15"),
@@ -24,20 +27,13 @@ CORES = [
 _POR_LABEL = {c[1].lower(): i for i, c in enumerate(CORES)}
 _POR_LABEL["purple"] = 5  # Lightroom chama de Purple
 
-LER = (*TAGS_PICK, "XMP-xmp:Rating", "XMP-xmp:Label", "XMP-digiKam:ColorLabel", "Orientation")
+LER = (*TAGS_PICK, *TAGS_HIER, "XMP-xmp:Rating", "XMP-xmp:Label", "XMP-digiKam:ColorLabel", "Orientation")
 RAW = {".dng", ".orf"}  # mostrados pela prévia JPEG embutida
 
 
 def args_nota(n):
     """Nota 0 (sem nota) a 5 estrelas: XMP do digiKam e o Rating do EXIF, que o Windows lê."""
     return [f"-XMP-xmp:Rating={n}", f"-IFD0:Rating={n}", f"-IFD0:RatingPercent={[0, 1, 25, 50, 75, 99][n]}"]
-
-
-def args_cor(i):
-    """Índice em CORES, ou None para tirar a etiqueta."""
-    if i is None:
-        return ["-XMP-xmp:Label=", "-XMP-digiKam:ColorLabel="]
-    return [f"-XMP-xmp:Label={CORES[i][1]}", f"-XMP-digiKam:ColorLabel={i + 1}"]
 
 
 def args_pick(valor):
@@ -57,7 +53,8 @@ def ler(dados):
         nota = max(0, min(5, int(dados.get("Rating") or 0)))
     except ValueError:
         nota = 0
-    return {"rating": nota, "color": cor, "pick": pick(dados), "orientation": dados.get("Orientation")}
+    tags = {t for t in tags_hierarquicas(dados) if t.partition("/")[0].lower() in RAIZES_FLUXO}
+    return {"rating": nota, "color": cor, "pick": pick(dados), "tags": tags, "orientation": dados.get("Orientation")}
 
 
 def _chave(nome):
@@ -103,6 +100,9 @@ def executar(cfg, eq, args):
         from . import visualizador
     except ImportError as e:
         raise Erro(f"O `rolo classify` precisa do PyQt5 nesta máquina ({e}). Veja o README (seção Instalação).")
+    produtos = list(produtos_print(eq)[0])
+    if len(produtos) > 9:
+        print("[aviso] só os 9 primeiros produtos de print_products têm atalho (Ctrl+1…9).")
     exif = exif_ler(arqs, *LER, numerico=True)
     meta = {str(a): ler(exif.get(str(a), {})) for a in arqs}
     print(f"{len(arqs)} fotos em {cfg.relativo(pasta)}. Atalhos: README, seção `rolo classify`.")
@@ -116,7 +116,7 @@ def executar(cfg, eq, args):
         os.close(devnull)
     try:
         with trava(pasta):  # a sessão inteira: nada de `rolo apply` gravando junto
-            visualizador.abrir([str(a) for a in arqs], meta, gravar, reels=args.reels)
+            visualizador.abrir([str(a) for a in arqs], meta, gravar, produtos[:9], reels=args.reels)
     finally:
         if stderr is not None:
             os.dup2(stderr, 2)

@@ -4,6 +4,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 
 RAIZ = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(RAIZ))
@@ -425,6 +426,20 @@ class TestAlbuns(Base):
         e = etapa_albuns({"albums": {"at": "2026-11-20 10:00", "files": ["a_01"]}}, eleg, "r")
         self.assertEqual((e.estado, e.detalhe.split()[0]), (PENDENTE, "1"))
         self.assertEqual(etapa_albuns({}, eleg, "r").estado, PENDENTE)
+
+    def test_status_editar(self):
+        from rolo.status import OK, PENDENTE, PULADO, etapa_editar
+        arqs = [self.tmp / f"r_{n:02}.tif" for n in (1, 2, 3)]
+        for a in arqs:
+            a.touch()
+        (self.tmp / "r_02_edited.jpg").touch()
+        num = {a: n for n, a in enumerate(arqs, 1)}
+        d = {arqs[0]: {"TagsList": "todo/edit"}, arqs[1]: {"HierarchicalSubject": ["todo|edit"]}, arqs[2]: {}}
+        e = etapa_editar(d, num)
+        self.assertEqual((e.estado, e.lateral, e.detalhe.split()[0]), (PENDENTE, True, "1"))
+        (self.tmp / "r_01_v1.tif").touch()
+        self.assertEqual(etapa_editar(d, num).estado, OK)
+        self.assertEqual(etapa_editar({a: {} for a in arqs}, num).estado, PULADO)
 
     def test_remoto_gphotos(self):
         from rolo.publicar import _remoto_gphotos
@@ -875,17 +890,49 @@ class TestClassificar(unittest.TestCase):
         return p
 
     def test_grava_e_le_como_o_digikam(self):
-        from rolo.classificar import LER, args_cor, args_nota, args_pick, ler
+        from rolo.classificar import LER, args_nota, args_pick, ler
         from rolo.util import exif_gravar, exif_ler, pick
-        exif_gravar([(self.foto, args_nota(4) + args_cor(3) + args_pick("rejected"))])
+        exif_gravar([(self.foto, args_nota(4) + args_pick("rejected"))])
         d = exif_ler([self.foto], *LER, numerico=True)[str(self.foto)]
-        self.assertEqual((d["Rating"], d["Label"], d["ColorLabel"], d["PickLabel"]), (4, "Green", 4, 1))
+        self.assertEqual((d["Rating"], d["PickLabel"]), (4, 1))
         self.assertEqual(pick(d), "rejected")  # o que o rolo albums/ai usam
         self.assertEqual(ler(d)["rating"], 4)
-        self.assertEqual(ler(d)["color"], 3)
-        exif_gravar([(self.foto, args_nota(0) + args_cor(None) + args_pick(None))])
+        exif_gravar([(self.foto, args_nota(0) + args_pick(None))])
         d = exif_ler([self.foto], *LER, numerico=True)[str(self.foto)]
-        self.assertEqual(ler(d), {"rating": 0, "color": None, "pick": None, "orientation": None})
+        self.assertEqual(ler(d), {"rating": 0, "color": None, "pick": None, "tags": set(), "orientation": None})
+
+    def test_tags_de_fluxo_preservam_as_outras(self):
+        from rolo.classificar import LER, ler
+        from rolo.publicar import separar_print
+        from rolo.util import TAG_EDITAR, args_tag, exif_gravar, exif_ler
+        exif_gravar([(self.foto, ["-XMP-digiKam:TagsList=light:neon", "-XMP-dc:Subject=light:neon",
+                                  "-XMP-dc:Subject=fosco-10x15"])])  # folha que o digiKam copia
+        for _ in range(2):  # ligar duas vezes não duplica
+            exif_gravar([(self.foto, args_tag("print/fosco-10x15", True) + args_tag(TAG_EDITAR, True))])
+        d = exif_ler([self.foto], *LER, "XMP-dc:Subject")[str(self.foto)]
+        self.assertEqual(sorted(d["TagsList"]), ["light:neon", "print/fosco-10x15", "todo/edit"])
+        self.assertEqual(sorted(d["HierarchicalSubject"]), ["print|fosco-10x15", "todo|edit"])
+        self.assertEqual(ler(d)["tags"], {"print/fosco-10x15", "todo/edit"})
+        eq = SimpleNamespace(conv={"print_products": {"fosco-10x15": "10x15"}})
+        self.assertEqual(separar_print({"f": d}, eq), ({"fosco-10x15": ["f"]}, {}))
+        exif_gravar([(self.foto, args_tag("print/fosco-10x15", False))])
+        d = exif_ler([self.foto], *LER, "XMP-dc:Subject")[str(self.foto)]
+        self.assertEqual(sorted(d["TagsList"]), ["light:neon", "todo/edit"])
+        self.assertEqual(d["Subject"], "light:neon")
+
+    def test_albums_tira_tags_de_fluxo(self):
+        from rolo.publicar import args_sem_fluxo
+        d = {"TagsList": ["print/fosco-10x15", "todo/edit", "projeto/edit", "light:neon"],
+             "HierarchicalSubject": ["print|fosco-10x15", "todo|edit"],
+             "Subject": ["fosco-10x15", "edit", "light:neon"], "Keywords": ["fosco-10x15"]}
+        args = args_sem_fluxo(d)
+        self.assertIn("-XMP-digiKam:TagsList-=print/fosco-10x15", args)
+        self.assertIn("-XMP-lr:HierarchicalSubject-=todo|edit", args)
+        self.assertIn("-XMP-dc:Subject-=fosco-10x15", args)
+        self.assertIn("-IPTC:Keywords-=fosco-10x15", args)
+        self.assertNotIn("-XMP-dc:Subject-=edit", args)  # a folha também é de projeto/edit
+        self.assertFalse(any("light:neon" in a or "projeto/" in a for a in args))
+        self.assertEqual(args_sem_fluxo({"Subject": ["x"]}), [])
 
     def test_le_etiqueta_do_lightroom(self):
         from rolo.classificar import ler

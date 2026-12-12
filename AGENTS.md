@@ -25,7 +25,7 @@ CLI em Python (stdlib + PyYAML) para o fluxo de fotografia analógica e digital:
 - Erro esperado: `raise Erro(...)` (`rolo/util.py`), que o `main` mostra sem traceback.
 - Grave EXIF só por `exif_gravar` (`rolo/util.py`): uma execução do exiftool, `-overwrite_original`, nunca sidecars `.xmp`.
 - Envolva toda escrita numa pasta de rolo em `with trava(pasta):` — PC e servidor rodam o rolo nas mesmas pastas via NFS.
-- Nunca grave nota, pick ou etiqueta de cor do digiKam; só leia. Única exceção: `rolo classify` (`rolo/classificar.py`), que grava no formato do digiKam (`args_nota`, `args_cor`, `args_pick`).
+- Nunca grave nota, pick, etiqueta de cor nem tags `print/`/`todo/` do digiKam; só leia. Única exceção: `rolo classify`, que grava nota, pick e as tags `print/<produto>` e `todo/edit` no formato do digiKam (`args_nota`, `args_pick` em `rolo/classificar.py`, `args_tag` em `rolo/util.py`). Cor ninguém grava.
 - PyQt5 só em `rolo/visualizador.py`, importado dentro de `classificar.executar`: o servidor não tem PyQt5 e os outros comandos não podem depender dele.
 - Prioridade dos metadados: Exif Notes > frames skill/manual > ranges > roll. Equipamentos sempre pelo código de `equipment.yaml`.
 - Campo novo ou alterado no `roll.yaml`: atualize `FIELDS` (`rolo/campos.py`), `CABECALHO` (`rolo/ficha.py`), o README e `skill/roll-sheet/SKILL.md`.
@@ -36,5 +36,6 @@ CLI em Python (stdlib + PyYAML) para o fluxo de fotografia analógica e digital:
 
 ## rolo classify (preservar no refresh do bloco acima)
 
-- `rolo classify` é a única parte que grava nota, pick e etiqueta de cor, no formato do digiKam (`args_nota`, `args_cor`, `args_pick` em `rolo/classificar.py`).
+- `rolo classify` é a única parte que grava nota, pick e as tags `print/<produto>` e `todo/edit`, no formato do digiKam (`args_nota`, `args_pick` em `rolo/classificar.py`, `args_tag` em `rolo/util.py`). Etiqueta de cor só é lida.
+- Tags de fluxo (`RAIZES_FLUXO` em `rolo/util.py`) saem dos JPGs exportados (`args_sem_fluxo` em `rolo/publicar.py`).
 - PyQt5 só em `rolo/visualizador.py`, importado dentro de `classificar.executar`: o servidor não tem PyQt5.

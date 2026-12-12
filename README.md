@@ -4,9 +4,9 @@ Fluxo de fotografia (filme e digital) num comando só. O mesmo código roda no *
 
 ```
 rolo import [PASTA]       → menu (câmera/filme/lente de equipment.yaml, ordem dos scans) → AAAA/MM-mes/AAAAMMDD-CAM-filme-titulo/
-rolo classify [PASTA]     → janela para classificar pelo teclado: nota, pick (recusadas ficam de fora), cor; zoom e movimentos para gravar a tela
-  digiKam: classificar      (ou lá) nota, pick, cor; tags print/<produto> (gráfica) só no digiKam
-  RapidRAW: editar          exporta NOME_edited.jpg na pasta do rolo (classificação só no digiKam)
+rolo classify [PASTA]     → janela para classificar pelo teclado: nota, pick (recusadas ficam de fora), tags print/<produto> e todo/edit; zoom e movimentos para gravar a tela
+  digiKam: classificar      (ou lá) nota, pick, tags print/<produto> e todo/edit
+  RapidRAW: editar          as com todo/edit; exporta NOME_edited.jpg na pasta do rolo (classificação só no digiKam)
 rolo print [PASTA]        → tags print/<produto> em JPG → Drive da gráfica, uma pasta por produto
 rolo sheet PASTA --exifnotes _inbox/x.json   → roll.yaml
   Claude + skill roll-sheet completa locais/lentes no roll.yaml
@@ -20,7 +20,7 @@ rolo status [PASTA]       → em que etapa cada rolo está e qual o próximo com
 rolo adopt PASTA          → pasta organizada à mão (sem roll.yaml) entra no fluxo: roll.yaml do EXIF existente + apply (padroniza, reindexa o PhotoPrism)
 ```
 
-`rolo status` deduz a etapa sozinho, sem marcação manual: roll.yaml, EXIF (pick, etiqueta, GPS, `ai:generated`), `_outbox/` e `PASTA/.rolo-history.yaml`, onde `rolo apply`, `rolo print` e `rolo albums` anotam quando terminaram e quais fotos (e álbuns) foram enviados. O apply fica pendente quando o EXIF (GPS, data, lente, cidade, número do quadro) não bate com o roll.yaml. Sem PASTA (e fora de uma pasta de rolo), mostra só os rolos com algo pendente e as pastas em `_inbox/`.
+`rolo status` deduz a etapa sozinho, sem marcação manual: roll.yaml, EXIF (pick, etiqueta, tags `print/` e `todo/edit`, GPS, `ai:generated`), `_outbox/` e `PASTA/.rolo-history.yaml`, onde `rolo apply`, `rolo print` e `rolo albums` anotam quando terminaram e quais fotos (e álbuns) foram enviados. O apply fica pendente quando o EXIF (GPS, data, lente, cidade, número do quadro) não bate com o roll.yaml. Sem PASTA (e fora de uma pasta de rolo), mostra só os rolos com algo pendente e as pastas em `_inbox/`.
 
 Arquivos:
 
@@ -52,7 +52,7 @@ print_label: green                  # legado: etiqueta verde…
 print_label_product: brilho-10x15   # …vale como este produto
 ```
 
-No digiKam, marque a foto com a tag `print/<produto>` (ex.: `print/fosco-10x15`; dá para pôr atalho de teclado na tag). Uma foto pode ter vários produtos. O comando exporta a versão mais recente (`_edited`, `_vN` ou o original) em JPG, **sem cortar, redimensionar nem pôr borda**, para `_outbox/print/<produto>/<rolo>/` e envia cada pasta para `ROLO_RCLONE_PRINT/<produto>/<rolo>`. Quando a proporção da foto não é a do papel (ex.: 35 mm em A3, meio quadro em 10x15), avisa quais são, para você pedir "sem corte" à gráfica. **Cada foto vai uma vez por produto**: o `.rolo-history.yaml` guarda o que já foi (chave `print.products`; o histórico de antes dos produtos conta como `print_label_product`) e uma nova execução só envia o que você marcou depois; `--again` reenvia tudo (reimpressão). Sem PASTA, junta as pendentes de todos os rolos num pedido só. `--no-upload` só exporta, sem enviar nem registrar. Tag `print/x` com produto fora da lista fica de fora, com aviso (no comando e no `rolo status`).
+Marque a foto com a tag `print/<produto>` (ex.: `print/fosco-10x15`) no `rolo classify` (`Ctrl`+número, na ordem de `print_products`) ou no digiKam (dá para pôr atalho de teclado na tag). Uma foto pode ter vários produtos. O comando exporta a versão mais recente (`_edited`, `_vN` ou o original) em JPG, **sem cortar, redimensionar nem pôr borda**, para `_outbox/print/<produto>/<rolo>/` e envia cada pasta para `ROLO_RCLONE_PRINT/<produto>/<rolo>`. Quando a proporção da foto não é a do papel (ex.: 35 mm em A3, meio quadro em 10x15), avisa quais são, para você pedir "sem corte" à gráfica. **Cada foto vai uma vez por produto**: o `.rolo-history.yaml` guarda o que já foi (chave `print.products`; o histórico de antes dos produtos conta como `print_label_product`) e uma nova execução só envia o que você marcou depois; `--again` reenvia tudo (reimpressão). Sem PASTA, junta as pendentes de todos os rolos num pedido só. `--no-upload` só exporta, sem enviar nem registrar. Tag `print/x` com produto fora da lista fica de fora, com aviso (no comando e no `rolo status`).
 
 **Álbuns por sessão** (`rolo albums PASTA`, antigo `rolo portfolio`, que continua como apelido): cada faixa ou quadro do `roll.yaml` pode ter `album` (a sessão, ex.: `album: 2026 Halloween`) e `personal: true` (foto de família). O nome do álbum é calculado por foto:
 
@@ -67,7 +67,7 @@ Sem `album`, a sessão é `<ano do rolo> <título do rolo>` (ex.: `Analog - 2026
 
 O comando exporta para `_outbox/albuns/_staging/`, confere o EXIF, envia cada álbum ao Immich (`immich upload --album-name`, se `ROLO_IMMICH` não estiver vazio) e ao Google Photos (`rclone copy … <ROLO_GPHOTOS>album/<álbum>`, se `ROLO_GPHOTOS` não estiver vazio) e move os JPGs para `_outbox/albuns/<álbum>/`. **Cada foto é enviada uma vez só**: o `.rolo-history.yaml` guarda quais já foram (inclusive as do antigo `rolo portfolio`) e uma nova execução só envia as aceitas depois; sem fotos novas, diz "nada novo". Nada é apagado nem reenviado no Immich ou no Google. Foto ainda com `ai:generated` sai com aviso, mas sem o título, a descrição e as tags de grupo da IA (título/descrição do `roll.yaml` ficam); câmera, filme, lente, data e GPS vão sempre. Se o `rolo apply` rodar depois do envio, o `rolo status` avisa "dados antigos no Immich/Google", sem pedir reenvio. `--dry-run` deixa os JPGs no staging sem enviar nem registrar; `--force` exporta mesmo com EXIF incompleto. Rolo contratado: `share: false` na seção `roll` → só exporta para `_outbox/albuns/`, sem enviar (e registra como entregue). Configuração: `ROLO_GPHOTOS` (remoto base, ex. `gphotos:`) e `ROLO_IMMICH` (`on`; vazio, `off`, `false`, `no` ou `0` desliga — vale também para `share`) substituem `ROLO_RCLONE_GPHOTOS` e `ROLO_IMMICH_ALBUM`; as chaves antigas geram um aviso, e uma antiga vazia desliga a nova se ela não estiver definida. Sem nenhum destino ligado (e `share` ligado), os JPGs são exportados mas nada é registrado: ao ligar um destino, a próxima execução envia essas fotos.
 
-Seleção pelo digiKam (ou pelo `rolo classify`, para pick):
+Seleção pelo digiKam ou pelo `rolo classify`:
 
 | Comando | O que entra |
 |---|---|
@@ -75,16 +75,19 @@ Seleção pelo digiKam (ou pelo `rolo classify`, para pick):
 | `rolo albums` | todas menos as com pick **recusada**; com `portfolio_pick: accepted` em `conventions`, só as **aceitas** |
 | `rolo ai` | todas menos as recusadas (e só onde falta descrição) |
 
-Prioridade dos metadados: **Exif Notes > roll.yaml (skill/manual) > base do rolo**. A nota e a etiqueta do digiKam nunca são tocadas, exceto pelo `rolo classify`.
+Tags de fluxo: `print/<produto>` (gráfica) e `todo/edit` (para editar). O `rolo status` mostra, como ramo lateral, quantas fotos com `todo/edit` ainda não têm `_edited`/`_vN` ao lado do original; o rolo não tira a tag sozinho. Nenhuma tag `print/…` ou `todo/…` (nem a folha que o digiKam copia para as keywords, como `fosco-10x15` ou `edit`) vai nos JPGs exportados pelo `rolo albums` e `rolo print`.
+
+Prioridade dos metadados: **Exif Notes > roll.yaml (skill/manual) > base do rolo**. A nota, o pick e as tags `print/`/`todo/` do digiKam nunca são tocados, exceto pelo `rolo classify`; a etiqueta de cor só é lida.
 
 ## Classificar pelo teclado (`rolo classify`)
 
-`rolo classify [PASTA] [--album SESSÃO]` (padrão: a pasta atual) abre uma janela com as fotos originais da pasta (sem `_vN`/`_edited`; DNG/ORF pela prévia embutida) para classificar só com o teclado, do jeito que dá para gravar a tela e postar. Grava nota, pick e etiqueta de cor **nos arquivos, no formato do digiKam** (`XMP-xmp:Rating` + Rating do EXIF, `PickLabel`, `Label` + `ColorLabel`), então `rolo status`, `rolo albums` e `rolo ai` leem igual. Depois, no digiKam: Item → Reread Metadata From Files. A pasta fica travada (`.rolo.lock`) enquanto a janela estiver aberta. Cada atalho mostra por um instante o que foi feito ("★★★★☆ Nota 4", "● Cor verde"). Precisa do PyQt5 (só no PC).
+`rolo classify [PASTA] [--album SESSÃO]` (padrão: a pasta atual) abre uma janela com as fotos originais da pasta (sem `_vN`/`_edited`; DNG/ORF pela prévia embutida) para classificar só com o teclado, do jeito que dá para gravar a tela e postar. Grava nota, pick e as tags `print/<produto>` e `todo/edit` **nos arquivos, no formato do digiKam** (`XMP-xmp:Rating` + Rating do EXIF, `PickLabel`, `TagsList` + `HierarchicalSubject`, sem mexer nas outras tags), então `rolo status`, `rolo print`, `rolo albums` e `rolo ai` leem igual. Etiqueta de cor não é gravada; a que já existe (do digiKam) aparece no rodapé. Depois, no digiKam: Item → Reread Metadata From Files. A pasta fica travada (`.rolo.lock`) enquanto a janela estiver aberta. Cada atalho mostra por um instante o que foi feito ("★★★★☆ Nota 4", "🖨 + fosco-10x15", "✎ + editar"). Precisa do PyQt5 (só no PC).
 
 | Tecla | O que faz |
 |---|---|
-| `1`…`5` (ou `Ctrl`+número) · `0` | nota · tira a nota |
-| `Ctrl`+`Alt`+`1`…`7` · `Ctrl`+`Alt`+`0` | cor: vermelho, laranja, amarelo, verde, azul, roxo, cinza · tira a cor |
+| `1`…`5` · `0` | nota · tira a nota |
+| `Ctrl`+`1`…`N` · `Ctrl`+`0` | liga/desliga a tag `print/<produto>`, na ordem de `print_products` (hoje: 1 fosco-10x15, 2 brilho-10x15, 3 a3-sulfite, 4 a4-sulfite; até 9) · tira todas as `print/` |
+| `E` | liga/desliga a tag `todo/edit` |
 | `P` · `Ctrl`+`X` · `U` | aceita · recusa · limpa o pick |
 | `V` · `X` (parado) ou `→` · `←` | próxima · anterior |
 | `C` | elipse: entra no zoom pelo terço esquerdo, fica no zoom máximo passando pelo centro até o terço direito e volta à foto inteira; durante o movimento, pausa/continua (com suavidade) |

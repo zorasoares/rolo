@@ -10,7 +10,7 @@ from .campos import TAG_AI, args_base, args_quadro, montar_quadros, quadro_do_ar
 from .manutencao import ignorada
 from .metadados import _faixas
 from .publicar import LER_PRINT, ja_impressas, produtos_print, separar_print
-from .util import TAGS_PICK, Erro, exif_ler, imagens, numeros, pick
+from .util import TAG_EDITAR, TAGS_PICK, Erro, exif_ler, imagens, numeros, pick, tags_hierarquicas, versao_mais_recente
 
 OK, PULADO, PENDENTE = "ok", "pulado", "pendente"
 
@@ -64,7 +64,7 @@ def avaliar(cfg, eq, pasta):
     picks = {a: pick(d[a]) for a in arqs}
     etapas = [Etapa("import", OK, f"{len(arqs)} arquivos, rolo de {rolo.get('date')}")]
 
-    # classificar (rolo classify ou digiKam): basta haver alguma nota, pick, etiqueta ou tag print/
+    # classificar (rolo classify ou digiKam): basta haver alguma nota, pick, etiqueta ou tag print/ ou todo/edit
     prods, legado = produtos_print(eq)
     por_prod, desconhecidas = separar_print(d, eq)
     a_imprimir = {a for fotos in por_prod.values() for a in fotos}
@@ -72,13 +72,14 @@ def avaliar(cfg, eq, pasta):
     recusadas = sum(p == "rejected" for p in picks.values())
     classificado = bool(a_imprimir) or any(
         picks[a] in ("accepted", "rejected") or int(d[a].get("Rating") or 0) > 0
-        or d[a].get("Label") or int(d[a].get("ColorLabel") or 0) for a in arqs)
+        or d[a].get("Label") or int(d[a].get("ColorLabel") or 0) or TAG_EDITAR in tags_hierarquicas(d[a])
+        for a in arqs)
     resumo = (f"{aceitas} aceitas, {recusadas} recusadas, {len(arqs) - aceitas - recusadas} sem pick"
               f" · {len(a_imprimir)} para imprimir")
     etapas.append(Etapa("classificar", OK if classificado else PENDENTE,
-                        resumo if classificado else "nenhuma nota, pick ou etiqueta ainda",
-                        "rolo classify ou digiKam: nota, pick (recusadas ficam de fora); "
-                        "tags print/<produto> no digiKam"))
+                        resumo if classificado else "nenhuma nota, pick, etiqueta ou tag ainda",
+                        "rolo classify ou digiKam: nota, pick (recusadas ficam de fora), "
+                        "tags print/<produto> e todo/edit"))
 
     # print (ramo lateral): por produto, fotos marcadas que ainda não foram para a gráfica
     h = hist.get("print") or {}
@@ -99,6 +100,8 @@ def avaliar(cfg, eq, pasta):
         e = Etapa("print", OK, feito + (f", último envio {h['at']}" if h else " (envio não registrado)") + aviso)
     e.lateral, e.comando = True, f"rolo print {rel}"
     etapas.append(e)
+
+    etapas.append(etapa_editar(d, num))
 
     # sheet: só faz sentido com JSON do Exif Notes
     en = [q for q in fi["frames"] if q.get("source") == "exifnotes"]
@@ -153,6 +156,21 @@ def avaliar(cfg, eq, pasta):
                         f"{len(com_ai)} com {TAG_AI} {_faixas(com_ai)}" if com_ai else "nada a revisar",
                         f"digiKam: filtrar a tag {TAG_AI}, revisar e remover a tag"))
     return etapas
+
+
+def etapa_editar(d, num):
+    """Etapa lateral "editar": fotos com a tag todo/edit ainda sem versão _edited/_vN ao lado do original.
+    d: {arquivo: EXIF com as tags hierárquicas}; num: {arquivo: número do quadro}."""
+    marcadas = [a for a in num if TAG_EDITAR in tags_hierarquicas(d[a])]
+    sem_versao = [num[a] for a in marcadas if versao_mais_recente(a) == a]
+    if not marcadas:
+        e = Etapa("editar", PULADO, f"nenhuma foto com a tag {TAG_EDITAR}")
+    elif sem_versao:
+        e = Etapa("editar", PENDENTE, f"{len(sem_versao)} para editar {_faixas(sem_versao)}")
+    else:
+        e = Etapa("editar", OK, f"{len(marcadas)} editada(s) (_edited/_vN); a tag {TAG_EDITAR} pode sair")
+    e.lateral, e.comando = True, "RapidRAW ou digiKam: exportar _edited/_vN"
+    return e
 
 
 def etapa_albuns(hist, eleg, rel):

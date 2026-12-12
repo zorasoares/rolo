@@ -22,8 +22,10 @@ Atalhos
   Enter                       começa a elipse · de novo (com movimento ou
                               zoom): volta à foto inteira
   1:1  →  tecla Z             zoom 100 %
-  1…5  (ou Ctrl + 1…5)       nota (estrelas)   · 0 remove
-  Ctrl + Alt + 1…7            cor               · Ctrl + Alt + 0 remove
+  1…5                         nota (estrelas)   · 0 remove
+  Ctrl + 1…N                  liga/desliga a tag print/<produto> (ordem de
+                              print_products) · Ctrl + 0 tira todas
+  E                           liga/desliga a tag todo/edit
   P / Ctrl+X / U              aceitar / recusar / limpar
   H                           mostrar/ocultar informações
   R                           janela no formato Reels 9:16, sem bordas
@@ -47,7 +49,8 @@ from PyQt5.QtWidgets import (QApplication, QGraphicsView, QGraphicsScene,
                              QGraphicsPixmapItem, QLabel, QWidget,
                              QGraphicsOpacityEffect, QHBoxLayout)
 
-from .classificar import CORES, RAW, args_cor, args_nota, args_pick
+from .classificar import CORES, RAW, args_nota, args_pick
+from .util import TAG_EDITAR, args_tag
 
 # elipse da tecla C (ou Enter)
 CIRCULO_DURACAO = 18.0  # duração total, em segundos
@@ -63,6 +66,7 @@ X_INICIAL, X_POR_SEGUNDO, X_LIMITE = 2.0, 0.5, 6.0
 # na elipse, segurando X: volta na velocidade normal (para no começo)
 X_VOLTA = 1.0
 VELOCIDADE_SUAVIDADE = 0.45      # segundos para trocar de velocidade
+COR_TAG = '#7dd3fc'          # tags print/ e todo/edit no aviso e no rodapé
 
 # --------------------------------------------------------------- gravação
 class Gravador(QObject):
@@ -244,7 +248,7 @@ class Toast(QLabel):
 
 # --------------------------------------------------------------- visualizador
 class Viewer(QGraphicsView):
-    def __init__(self, files, meta, gravar):
+    def __init__(self, files, meta, gravar, produtos=()):
         super().__init__()
         self.setWindowTitle('rolo classify')
         self.setStyleSheet('background:#0e0e0e; border:0;')
@@ -265,6 +269,7 @@ class Viewer(QGraphicsView):
 
         self.files = files
         self.meta = meta
+        self.produtos = list(produtos)  # Ctrl + 1…N
         self.gravador = Gravador(gravar)
         self.idx = 0
 
@@ -655,7 +660,7 @@ class Viewer(QGraphicsView):
     def _cur(self):
         p = self.files[self.idx]
         return p, self.meta.setdefault(p, {'rating': 0, 'color': None,
-                                           'pick': None})
+                                           'pick': None, 'tags': set()})
 
     def set_rating(self, n):
         p, m = self._cur()
@@ -668,15 +673,32 @@ class Viewer(QGraphicsView):
             self.toast.show_msg('Nota removida')
         self._update_hud()
 
-    def set_color(self, i):
+    def toggle_tag(self, tag):
         p, m = self._cur()
-        m['color'] = i
-        self.gravador.put(p, args_cor(i))
-        if i is None:
-            self.toast.show_msg('Cor removida')
+        ligar = tag not in m['tags']
+        (m['tags'].add if ligar else m['tags'].discard)(tag)
+        self.gravador.put(p, args_tag(tag, ligar))
+        nome = 'editar' if tag == TAG_EDITAR else tag.partition('/')[2]
+        icone = '✎' if tag == TAG_EDITAR else '🖨'
+        if ligar:
+            self.toast.show_msg(f'{icone}  + {nome}', COR_TAG)
         else:
-            nome, _, cor = CORES[i]
-            self.toast.show_msg(f'●  Cor {nome.lower()}', cor)
+            self.toast.show_msg(f'{icone}  − {nome}')
+        self._update_hud()
+
+    def set_print(self, digit):
+        """Ctrl + 1…N: liga/desliga print/<produto N>; Ctrl + 0 tira todas as print/."""
+        if digit:
+            if digit > len(self.produtos):
+                self.toast.show_msg(f'Sem produto {digit} em print_products', '#f87171')
+            else:
+                self.toggle_tag(f'print/{self.produtos[digit - 1]}')
+            return
+        p, m = self._cur()
+        tirar = sorted(t for t in m['tags'] if t.startswith('print/'))
+        m['tags'] -= set(tirar)
+        self.gravador.put(p, [a for t in tirar for a in args_tag(t, False)])
+        self.toast.show_msg('🖨  Sem gráfica')
         self._update_hud()
 
     def set_pick(self, v):
@@ -704,6 +726,13 @@ class Viewer(QGraphicsView):
                          f'{"★" * m["rating"]}</span>')
         if m['color'] is not None:
             parts.append(f'<span style="color:{CORES[m["color"]][2]}">●</span>')
+        prints = sorted(t.partition('/')[2] for t in m['tags']
+                        if t.startswith('print/'))
+        if prints:
+            parts.append(f'<span style="color:{COR_TAG}">🖨 '
+                         f'{", ".join(prints)}</span>')
+        if TAG_EDITAR in m['tags']:
+            parts.append(f'<span style="color:{COR_TAG}">✎ editar</span>')
         if m['pick'] == 'accepted':
             parts.append('<span style="color:#4ade80">✓ aceita</span>')
         elif m['pick'] == 'rejected':
@@ -742,10 +771,12 @@ class Viewer(QGraphicsView):
                 self.close()
             return
 
-        if ctrl and alt and digit is not None and digit <= 7:
-            self.set_color(None if digit == 0 else digit - 1)
-        elif not alt and digit is not None and digit <= 5:  # com ou sem Ctrl
+        if ctrl and not alt and digit is not None:
+            self.set_print(digit)
+        elif not ctrl and not alt and digit is not None and digit <= 5:
             self.set_rating(digit)
+        elif not ctrl and k == Qt.Key_E:
+            self.toggle_tag(TAG_EDITAR)
         elif ctrl and k == Qt.Key_X:
             self.set_pick('rejected')
         elif k == Qt.Key_Space:
@@ -882,14 +913,14 @@ class Viewer(QGraphicsView):
         super().closeEvent(e)
 
 
-def abrir(files, meta, gravar, reels=False):
+def abrir(files, meta, gravar, produtos=(), reels=False):
     """Abre a janela e só volta quando ela fecha, com tudo gravado."""
     QApplication.setAttribute(Qt.AA_EnableHighDpiScaling, True)
     QApplication.setAttribute(Qt.AA_UseHighDpiPixmaps, True)
     if hasattr(QImageReader, 'setAllocationLimit'):
         QImageReader.setAllocationLimit(0)  # scans grandes passam do limite padrão
     app = QApplication.instance() or QApplication(sys.argv[:1])
-    v = Viewer(files, meta, gravar)
+    v = Viewer(files, meta, gravar, produtos)
     v.gravador.erro.connect(lambda msg: v.toast.show_msg(f'Erro ao gravar: {msg}', '#f87171'))
     v.show()
     if reels:
