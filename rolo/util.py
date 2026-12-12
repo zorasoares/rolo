@@ -166,6 +166,35 @@ def pick(dados):
     return None
 
 
+TAGS_HIER = ("XMP-digiKam:TagsList", "XMP-lr:HierarchicalSubject")
+# Tags de fluxo (print/<produto>, todo/edit): servem para o rolo e o digiKam, não vão para os álbuns.
+RAIZES_FLUXO = ("print", "todo")
+TAG_EDITAR = "todo/edit"
+
+
+def tags_hierarquicas(dados):
+    """Tags do digiKam de uma foto lida com exif_ler(..., *TAGS_HIER), sempre com / (o HierarchicalSubject usa |)."""
+    nomes = set()
+    for campo, sep in (("TagsList", "/"), ("HierarchicalSubject", "|")):
+        v = dados.get(campo) or []
+        for t in (v if isinstance(v, list) else [v]):
+            t = "/".join(p.strip() for p in str(t).split(sep))
+            if t.strip("/"):
+                nomes.add(t)
+    return nomes
+
+
+def args_tag(tag, ligar):
+    """Liga ou desliga uma tag do digiKam (a/b) só nos campos hierárquicos, sem mexer nas outras tags.
+    Ao desligar, tira também a folha que o digiKam copia para dc:Subject e IPTC:Keywords."""
+    hier = tag.replace("/", "|")
+    args = [f"-XMP-digiKam:TagsList-={tag}", f"-XMP-lr:HierarchicalSubject-={hier}"]
+    if ligar:
+        return args + [f"-XMP-digiKam:TagsList+={tag}", f"-XMP-lr:HierarchicalSubject+={hier}"]
+    folha = tag.rsplit("/", 1)[-1]
+    return args + [f"-XMP-dc:Subject-={folha}", f"-IPTC:Keywords-={folha}"]
+
+
 def exif_gravar(lotes, mostrar_erros=True):
     """lotes: lista de (arquivo, [args]). Uma única execução do exiftool com -execute entre os arquivos."""
     lotes = [(a, args) for a, args in lotes if args]

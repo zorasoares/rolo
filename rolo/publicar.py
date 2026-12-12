@@ -7,8 +7,8 @@ import subprocess
 from . import ficha as F
 from .campos import TAG_AI, album_de, montar_quadros
 from .ia import CAMPOS_KW, _vocabulario
-from .util import (TAGS_PICK, pick, Erro, exif_gravar, exif_ler, imagens, ligado, numeros, para_jpg, precisa, rodar,
-                   trava, versao_mais_recente)
+from .util import (RAIZES_FLUXO, TAGS_HIER, TAGS_PICK, pick, Erro, exif_gravar, exif_ler, imagens, ligado, numeros,
+                   para_jpg, precisa, rodar, tags_hierarquicas, trava, versao_mais_recente)
 
 CORES = {"red": "Red", "orange": "Orange", "yellow": "Yellow", "green": "Green", "blue": "Blue",
          "purple": "Magenta", "gray": "Gray", "grey": "Gray", "black": "Black", "white": "White",
@@ -33,7 +33,7 @@ def _cor(etiqueta):
 # ------------------------------------------------------------------ rolo print
 
 # Lidas de cada foto para saber o que vai para a gráfica: etiqueta de cor (legado) e tags print/<produto>.
-LER_PRINT = ("XMP-xmp:Label", "XMP-digiKam:ColorLabel", "XMP-digiKam:TagsList", "XMP-lr:HierarchicalSubject")
+LER_PRINT = ("XMP-xmp:Label", "XMP-digiKam:ColorLabel", *TAGS_HIER)
 TOLERANCIA = 0.03  # diferença relativa de proporção aceita antes de avisar
 
 
@@ -64,12 +64,10 @@ def produtos_print(eq):
 def _tags_print(d):
     """Nomes depois de print/ nas tags do digiKam (TagsList usa /, HierarchicalSubject usa |)."""
     nomes = set()
-    for campo, sep in (("TagsList", "/"), ("HierarchicalSubject", "|")):
-        v = d.get(campo) or []
-        for t in (v if isinstance(v, list) else [v]):
-            raiz, _, resto = str(t).strip().partition(sep)
-            if raiz.lower() == "print" and resto:
-                nomes.add(resto.replace("|", "/"))
+    for t in tags_hierarquicas(d):
+        raiz, _, resto = t.partition("/")
+        if raiz.lower() == "print" and resto:
+            nomes.add(resto)
     return nomes
 
 
@@ -138,7 +136,22 @@ def exportar(original, destino, lado_maior, qualidade):
         para_jpg(fonte, destino, lado_maior=lado_maior, qualidade=qualidade)
     rodar(["exiftool", "-q", "-q", "-overwrite_original", "-charset", "filename=utf8",
            "-tagsFromFile", str(original), *COPIAR, str(destino)], capture_output=True)
+    exif_gravar([(destino, args_sem_fluxo(exif_ler([destino], *CAMPOS_KW).get(str(destino), {})))])
     return fonte
+
+
+def args_sem_fluxo(d):
+    """Argumentos do exiftool que tiram de um JPG exportado as tags de fluxo (print/…, todo/…) e a folha
+    que o digiKam copia delas para dc:Subject e IPTC:Keywords. d: EXIF lido com exif_ler(..., *CAMPOS_KW)."""
+    tags = tags_hierarquicas(d)
+    fluxo = {t for t in tags if t.partition("/")[0].lower() in RAIZES_FLUXO}
+    folhas = {t.rsplit("/", 1)[-1] for t in fluxo} - {t.rsplit("/", 1)[-1] for t in tags - fluxo}
+    args = []
+    for t in sorted(fluxo):
+        args += [f"-XMP-digiKam:TagsList-={t}", f"-XMP-lr:HierarchicalSubject-={t.replace('/', '|')}"]
+    for f in sorted(folhas):
+        args += [f"-XMP-dc:Subject-={f}", f"-IPTC:Keywords-={f}"]
+    return args
 
 
 def _enviar_rclone(local, remoto):

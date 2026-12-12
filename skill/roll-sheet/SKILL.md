@@ -44,7 +44,7 @@ O fluxo de fotos usa o comando `rolo` (código em `$FOTOS_ROOT/_workflow/rolo`).
    rolo classify 2026/11-novembro/20261101-PEN-EES2-kodakvision3-250d-halloween --album "2026 Halloween"
    ```
 
-   Use a PASTA relativa ao acervo e o nome da sessão sem prefixo, entre aspas. Lembre que `--reels` abre já em 9:16 para gravar. Não rode o `rolo classify` você mesmo: é interativo, ela classifica na janela. Com um álbum só, basta `rolo classify PASTA`.
+   Use a PASTA relativa ao acervo e o nome da sessão sem prefixo, entre aspas. Lembre que `--reels` abre já em 9:16 para gravar e `--react` (9:16 com fundo verde) para gravar um react com chroma key. Não rode o `rolo classify` você mesmo: é interativo, ela classifica na janela. Com um álbum só, basta `rolo classify PASTA`.
 
 Quando ela pedir para classificar um rolo que já tem `roll.yaml` com mais de um álbum, faça o mesmo: liste os comandos por álbum em vez de mandar abrir a pasta inteira.
 
